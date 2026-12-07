@@ -654,6 +654,10 @@ local function TitleColor(q)
     return c[1], c[2], c[3], kind
 end
 
+-- shared with the map marks: a quest's difficulty for you, and its colour
+ns.QuestDifficulty = function(level) return Difficulty(level) end
+ns.QuestColor = function(level) return TitleColor({ level = level }) end
+
 -- the objective lines: the game's own words, or for a quest with none, its summary
 local function Objectives(q)
     local out = {}

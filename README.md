@@ -13,12 +13,19 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
    - Timed quests count down (red and blinking in the last minute); failed quests say so.
    - Quest items are buttons on the quest's card; Spoken's Play buttons show when Spoken is installed.
    - The game's own tracker steps aside (see-through and click-through) while this one is on.
-2. Map and minimap marks for quest givers, objectives and turn-ins (next).
+2. **Map marks** (needs the QuestieDB addon, its WoW Forever build): on the world map and the
+   minimap, each on a soft dark smoke, with a tooltip of who and which quests:
+   - the bee: someone with a quest you can pick up now (your level, race and class, and the quests
+     before it done; grey quests left out unless you ask for them),
+   - the green bee with a tick: where to hand in a finished quest,
+   - the bee with a book: where your unfinished quests' targets are (creatures, objects, and who
+     drops the items).
+   Each kind can be switched off on the Map marks tab, with sizes and the smoke's darkness.
 3. The journal: quest chains, the next quest in each, and where to go.
 4. A numbered route on the map.
 
-The minimap button (the bee on a book, for SKTools' button box to gather): left-click opens the settings (as does `/skq`), right-click unlocks the tracker to drag it, and right-click again locks it. `/skq reset` puts the tracker back in its place; `/skq debug tracker`
-prints what it sees.
+The minimap button (the bee on a book, for SKTools' button box to gather): left-click opens the settings (as does `/skq`), right-click unlocks the tracker to drag it, and right-click again locks it. `/skq reset` puts the tracker back in its place; `/skq debug tracker` and
+`/skq debug marks` print what they see.
 
 Built so it can later become a tab of SKTools: the modules use the same services SKTools gives its
 own (Host.lua stands in for them), and settings are stored the same way.
@@ -27,8 +34,13 @@ own (Host.lua stands in for them), and settings are stored the same way.
 
 GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
+- Quest data: read live from **QuestieDB** by the Questie contributors
+  (https://github.com/Questie/QuestieDB, GPLv3); nothing of it is copied into SKQuests.
+- Minimap marks: **HereBeDragons** (by Nevcairiel), SKTools' minimap-only copy of its Pins part.
+
 ## Changes
 
+0.3.0: Map and minimap marks from QuestieDB: quests to pick up (the bee), to hand in (the green bee with a tick) and your quests' targets (the bee with a book), on a Map marks tab. New files: Libs, Modules/Data, Modules/Marks, Media/MarkGiver, MarkHandIn, MarkObjective, Smoke.
 0.2.11: Tracker tab: the card colour's label shortened (the how-to is in its tooltip) and the Default button moved clear of it.
 0.2.10: The PvP swords a little lower, level with "Quests" and the count.
 0.2.9: Quest title colours follow WoW Forever's bands: red 5+ above you, orange 3-4 above, yellow within 2, green 3-5 below (full experience), grey 6+ below.

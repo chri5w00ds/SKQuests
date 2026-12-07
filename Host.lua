@@ -96,14 +96,16 @@ SlashCmdList.SKQUESTS = function(msg)
         local what = rest ~= "" and rest or "tracker"
         if what == "tracker" and ns.QuestTracker and ns.QuestTracker.Debug then
             ns.Report("debug tracker", ns.QuestTracker.Debug)
+        elseif what == "marks" and ns.Marks and ns.Marks.Debug then
+            ns.Report("debug marks", ns.Marks.Debug)
         else
-            ns.Print("debug what? /skq debug tracker")
+            ns.Print("debug what? /skq debug tracker, /skq debug marks")
         end
     elseif word == "reset" then
         if ns.QuestTracker and ns.QuestTracker.ResetPosition then ns.QuestTracker.ResetPosition() end
         ns.Print("tracker back in its place.")
     else
-        ns.Print("commands: /skq (settings), /skq reset (tracker position), /skq debug tracker")
+        ns.Print("commands: /skq (settings), /skq reset (tracker position), /skq debug tracker, /skq debug marks")
     end
 end
 

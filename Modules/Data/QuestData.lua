@@ -302,16 +302,31 @@ function D.HandIns(map)
 end
 
 -- where an unfinished quest's targets are: the creatures to kill, the objects to use, and whoever
--- drops the items it needs. Many spawn points per target: at most MAX_PER_TARGET of them, spread out.
-local MAX_PER_TARGET = 40
-local function Spread(pts)
-    if #pts <= MAX_PER_TARGET then return pts end
-    local out, step = {}, #pts / MAX_PER_TARGET
-    for k = 0, MAX_PER_TARGET - 1 do out[#out + 1] = pts[math.floor(k * step) + 1] end
+-- drops the items it needs. A target's spawn points close together become one place, in the middle
+-- of them (a camp of twenty ogres is one or two marks, not twenty): points within `near` of a
+-- group's first point join it (0 to 1 across the map; 0 keeps every point).
+local function Groups(pts, near)
+    if not near or near <= 0 then return pts end
+    local groups = {}
+    for _, p in ipairs(pts) do
+        local into
+        for _, g in ipairs(groups) do
+            local dx, dy = p[1] - g.ax, p[2] - g.ay
+            if dx * dx + dy * dy <= near * near then into = g; break end
+        end
+        if into then
+            into.sx, into.sy, into.n = into.sx + p[1], into.sy + p[2], into.n + 1
+        else
+            groups[#groups + 1] = { ax = p[1], ay = p[2], sx = p[1], sy = p[2], n = 1 }
+        end
+    end
+    local out = {}
+    for _, g in ipairs(groups) do out[#out + 1] = { g.sx / g.n, g.sy / g.n, g.n } end
     return out
 end
+D.Groups = Groups
 
-function D.Objectives(map)
+function D.Objectives(map, near)
     local out = {}
     if not Connect() then return out end
     for _, q in ipairs(LogQuests()) do
@@ -327,8 +342,8 @@ function D.Objectives(map)
                 for _, ob in ipairs(IDB and IDB.objectDrops(item) or {}) do targets[#targets + 1] = { "object", ODB, ob, what } end
             end
             for _, t in ipairs(targets) do
-                for _, p in ipairs(Spread(Places(t[2], t[3])[map] or {})) do
-                    out[#out + 1] = { x = p[1], y = p[2], kind = t[1], id = t[3], quests = { q.id }, what = t[4] }
+                for _, p in ipairs(Groups(Places(t[2], t[3])[map] or {}, near)) do
+                    out[#out + 1] = { x = p[1], y = p[2], kind = t[1], id = t[3], quests = { q.id }, what = t[4], count = p[3] }
                 end
             end
         end

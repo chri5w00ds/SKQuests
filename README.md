@@ -15,11 +15,11 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
    - The game's own tracker steps aside (see-through and click-through) while this one is on.
 2. **Map marks** (needs the QuestieDB addon, its WoW Forever build): on the world map and the
    minimap, each on a soft dark smoke, with a tooltip of who and which quests:
-   - the bee: someone with a quest you can pick up now (your level, race and class, and the quests
-     before it done; grey quests left out unless you ask for them),
+   - the bee with a book: someone with a quest you can pick up now (your level, race and class, and
+     the quests before it done; grey quests left out unless you ask for them),
    - the green bee with a tick: where to hand in a finished quest,
-   - the bee with a book: where your unfinished quests' targets are (creatures, objects, and who
-     drops the items).
+   - the bee: where your unfinished quests' targets are (creatures, objects, and who drops the
+     items); spawns close together share one mark, in the middle of them.
    Each kind can be switched off on the Map marks tab, with sizes and the smoke's darkness.
 3. The journal: quest chains, the next quest in each, and where to go.
 4. A numbered route on the map.
@@ -40,6 +40,8 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.3.2: Map marks' defaults: 24 px on the world map, 15 px on the minimap, targets grouped within 5% of the map, smoke 60%.
+0.3.1: Fewer target marks: a target's spawns close together become one mark in the middle of them ("Group targets this close" on the Map marks tab). Quest givers are now the bee with a book, targets the bee.
 0.3.0: Map and minimap marks from QuestieDB: quests to pick up (the bee), to hand in (the green bee with a tick) and your quests' targets (the bee with a book), on a Map marks tab. New files: Libs, Modules/Data, Modules/Marks, Media/MarkGiver, MarkHandIn, MarkObjective, Smoke.
 0.2.11: Tracker tab: the card colour's label shortened (the how-to is in its tooltip) and the Default button moved clear of it.
 0.2.10: The PvP swords a little lower, level with "Quests" and the count.

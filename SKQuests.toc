@@ -2,7 +2,7 @@
 ## Title: SKQuests
 ## Notes: A quest tracker on dark cards, with timers, group progress on hover and quest item buttons. Map and minimap marks for quest givers, hand-ins and objectives (needs QuestieDB). A journal and route are on the way. /skq for settings.
 ## Author: Scotskoogen-Chris
-## Version: 0.3.0
+## Version: 0.3.2
 ## IconTexture: Interface\AddOns\SKQuests\Media\Logo
 ## OptionalDeps: QuestieDB
 ## SavedVariables: SKQuestsDB

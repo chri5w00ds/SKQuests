@@ -2,9 +2,10 @@
   SKQuests - map marks
 
   On the world map and the minimap, from QuestieDB (Modules/Data):
-    the bee                  someone with a quest you can pick up now
+    the bee with a book      someone with a quest you can pick up now
     the green bee with tick  where to hand in a quest you have finished
-    the bee with a book      where your unfinished quests' targets are
+    the bee                  where your unfinished quests' targets are (spawns close together
+                             grouped into one mark)
   Each on a soft dark smoke. Hover one for who and which quests.
 
   The world map marks sit on a layer of our own over the map, never among
@@ -25,15 +26,16 @@ ns.MARK_DEFAULTS = {
     objectives = true,       -- your quests' targets
     minimap = true,          -- on the minimap as well as the world map
     hideGrey = true,         -- not quests grey for you (6 or more levels below you)
-    size = 22,               -- on the world map
-    miniSize = 16,           -- on the minimap
+    size = 24,               -- on the world map
+    miniSize = 15,           -- on the minimap
     smoke = 0.6,             -- how dark the smoke behind each mark
+    group = 0.05,            -- targets' spawns this close together (of the map's width) make one mark
 }
 
 local KIND = {
-    giver     = { tex = "MarkGiver",     level = 30 },
-    handin    = { tex = "MarkHandIn",    level = 40 },
-    objective = { tex = "MarkObjective", level = 20 },
+    giver     = { tex = "MarkObjective", level = 30 },   -- the bee with a book
+    handin    = { tex = "MarkHandIn",    level = 40 },   -- the green bee with a tick
+    objective = { tex = "MarkGiver",     level = 20 },   -- the bee
 }
 local MAX_MARKS = 400        -- per map, so nothing can ever flood it
 
@@ -67,6 +69,7 @@ local function OnEnter(self)
     else
         GameTooltip:SetText(e.what or who, 1, 1, 1)
         if e.what and e.what ~= who then GameTooltip:AddLine(who, 0.8, 0.8, 0.8) end
+        if (e.count or 1) > 1 then GameTooltip:AddLine(("%d spawn points around here"):format(e.count), 0.8, 0.8, 0.8) end
         GameTooltip:AddLine("For:", 1, 0.82, 0)
     end
     for _, qid in ipairs(e.quests or {}) do
@@ -122,7 +125,7 @@ local function Collect(map)
     if db.hideGrey and ns.QuestDifficulty then
         filter = function(qid) return ns.QuestDifficulty(D.Level(qid)) ~= "trivial" end
     end
-    if db.objectives then for _, e in ipairs(D.Objectives(map)) do out[#out + 1] = { "objective", e } end end
+    if db.objectives then for _, e in ipairs(D.Objectives(map, db.group or 0.05)) do out[#out + 1] = { "objective", e } end end
     if db.givers then for _, e in ipairs(D.Givers(map, filter)) do out[#out + 1] = { "giver", e } end end
     if db.handins then for _, e in ipairs(D.HandIns(map)) do out[#out + 1] = { "handin", e } end end
     return out
@@ -187,7 +190,7 @@ local function DrawWorld()
         local m = Acquire(worldPool, worldUsed)
         m:SetParent(layer)
         m:SetFrameLevel(layer:GetFrameLevel() + KIND[item[1]].level)
-        Style(m, item[1], item[2], db.size or 22)
+        Style(m, item[1], item[2], db.size or 24)
         m.mx, m.my = item[2].x, item[2].y
         PlaceWorld(m)
     end
@@ -218,7 +221,7 @@ local function DrawMinimap()
     for i, item in ipairs(Collect(map)) do
         if i > MAX_MARKS then break end
         local m = Acquire(miniPool, miniUsed)
-        Style(m, item[1], item[2], db.miniSize or 16)
+        Style(m, item[1], item[2], db.miniSize or 15)
         m:SetScale(1)
         pcall(HBDPins.AddMinimapIconMap, HBDPins, MINI, m, map, item[2].x, item[2].y, false, false)
     end
@@ -295,7 +298,7 @@ ns.Marks = {
             tostring(state.map or "closed"), state.world, state.mini, HBDPins and "found" or "missing"))
         local map = C_Map and C_Map.GetBestMapForUnit and Plain(C_Map.GetBestMapForUnit("player"))
         if map and D.Ready() then
-            local g, h, o = #D.Givers(map), #D.HandIns(map), #D.Objectives(map)
+            local g, h, o = #D.Givers(map), #D.HandIns(map), #D.Objectives(map, db and db.group or 0.05)
             print(("  here (map %d): %d givers with quests for you, %d hand-ins, %d objective places"):format(map, g, h, o))
         end
     end,

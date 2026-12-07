@@ -27,12 +27,12 @@ local function Build(panel)
         t:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y + 1)
         return c
     end
-    Kind("givers", "Quests to pick up", "The bee: someone with a quest you can take now (level, race, class and the "
-        .. "quests before it all met).", L, -80, "MarkGiver")
+    Kind("givers", "Quests to pick up", "The bee with a book: someone with a quest you can take now (level, race, class "
+        .. "and the quests before it all met).", L, -80, "MarkObjective")
     Kind("handins", "Quests to hand in", "The green bee with a tick: where to hand in a quest you have finished.",
         L, -106, "MarkHandIn")
-    Kind("objectives", "Your quests' targets", "The bee with a book: where the creatures, objects and item drops "
-        .. "your unfinished quests need are.", L, -132, "MarkObjective")
+    Kind("objectives", "Your quests' targets", "The bee: where the creatures, objects and item drops your unfinished "
+        .. "quests need are. Spawns close together share one mark.", L, -132, "MarkGiver")
 
     local mini = panel:Add(W.Check(panel, "On the minimap too",
         function() return M().minimap ~= false end,
@@ -45,15 +45,21 @@ local function Build(panel)
 
     W.Header(panel, "Look", L, -176, 680)
     panel:Add(W.Slider(panel, "Size on the world map", 12, 40, 1,
-        function() return M().size or 22 end,
+        function() return M().size or 24 end,
         function(v) M().size = v; R() end, W.px, CW), L, -202)
     panel:Add(W.Slider(panel, "Size on the minimap", 10, 30, 1,
-        function() return M().miniSize or 16 end,
+        function() return M().miniSize or 15 end,
         function(v) M().miniSize = v; R() end, W.px, CW), R2, -202)
     panel:Add(W.Slider(panel, "Smoke darkness", 0, 1, 0.05,
         function() return M().smoke or 0.6 end,
         function(v) M().smoke = v; R() end, W.percent, CW), L, -256).tooltip =
         "The soft dark patch behind each mark, so it reads on any map. 0% leaves none."
+
+    local grp = panel:Add(W.Slider(panel, "Group targets this close", 0, 0.2, 0.01,
+        function() return M().group or 0.05 end,
+        function(v) M().group = v; R() end, function(v) return v <= 0 and "every spawn" or ("%.0f%% of the map"):format(v * 100) end, CW), R2, -256)
+    grp.tooltip = "A target's spawn points closer together than this (part of the map's width) become one mark in the "
+        .. "middle of them. Higher: fewer marks. 0 shows every spawn point."
 
     panel:Add(W.Button(panel, "Debug to chat", 120, function()
         ns.Report("debug marks", function(out) ns.Marks.Debug(out) end)

@@ -24,6 +24,7 @@ ns.MARK_DEFAULTS = {
     givers = true,           -- quests you can pick up
     handins = true,          -- quests to hand in
     objectives = true,       -- your quests' targets
+    shown = true,            -- all marks on (shift-left-click the minimap button)
     minimap = true,          -- on the minimap as well as the world map
     hideGrey = true,         -- not quests grey for you (6 or more levels below you)
     size = 24,               -- on the world map
@@ -35,6 +36,7 @@ ns.MARK_DEFAULTS = {
 local KIND = {
     giver     = { tex = "MarkObjective", level = 30 },   -- the bee with a book
     handin    = { tex = "MarkHandIn",    level = 40 },   -- the green bee with a tick
+    focus     = { tex = "MarkObjective", level = 60 },   -- a giver the journal asked to show
     objective = { tex = "MarkGiver",     level = 20 },   -- the bee
 }
 local MAX_MARKS = 400        -- per map, so nothing can ever flood it
@@ -60,9 +62,9 @@ local function OnEnter(self)
     if not (e and _G.GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     local who = e.kind == "object" and D.ObjectName(e.id) or D.NpcName(e.id)
-    if self.kind == "giver" then
+    if self.kind == "giver" or self.kind == "focus" then
         GameTooltip:SetText(who, 1, 1, 1)
-        GameTooltip:AddLine("Quests to pick up:", 1, 0.82, 0)
+        GameTooltip:AddLine(self.kind == "focus" and "From the journal:" or "Quests to pick up:", 1, 0.82, 0)
     elseif self.kind == "handin" then
         GameTooltip:SetText(who, 1, 1, 1)
         GameTooltip:AddLine("Hand in:", 0.25, 0.9, 0.25)
@@ -95,8 +97,30 @@ local function NewMark()
     return m
 end
 
+-- the journal's giver pulses: five beats, one a second, then stays (a redraw keeps its beat, not restarts it)
+local PULSES, GROW = 5, 0.35
+local function Pulse(m)
+    local e = m.entry
+    local t = GetTime() - (e.pulseStart or 0)
+    if t >= PULSES then
+        m:SetScript("OnUpdate", nil)
+        m:SetSize(m.base, m.base)
+        m.smoke:SetSize(m.base * 1.7, m.base * 1.45)
+        return
+    end
+    local k = 1 + GROW * math.sin(math.pi * (t % 1))
+    m:SetSize(m.base * k, m.base * k)
+    m.smoke:SetSize(m.base * k * 1.7, m.base * k * 1.45)
+end
+
 local function Style(m, kind, entry, size)
     m.kind, m.entry = kind, entry
+    m.base = size
+    m:SetScript("OnUpdate", nil)
+    if kind == "focus" then
+        entry.pulseStart = entry.pulseStart or GetTime()
+        if GetTime() - entry.pulseStart < PULSES then m:SetScript("OnUpdate", Pulse) end
+    end
     m:SetSize(size, size)
     m.icon:SetTexture(ns.MEDIA .. KIND[kind].tex)
     m.smoke:SetSize(size * 1.7, size * 1.45)
@@ -118,9 +142,12 @@ local function ReleaseAll(pool, used)
 end
 
 -- what to show on a map: { { kind, entry }, ... }, objectives first so the others sit above them
-local function Collect(map)
+local focus                   -- { map, x, y, kind, id, quests }: shown till the world map closes
+local function Collect(map, world)
     local out = {}
     if not (D.Connected() and D.Ready()) then return out end
+    if world and focus and focus.map == map then out[#out + 1] = { "focus", focus } end
+    if db.shown == false then return out end
     local filter
     if db.hideGrey and ns.QuestDifficulty then
         filter = function(qid) return ns.QuestDifficulty(D.Level(qid)) ~= "trivial" end
@@ -185,12 +212,15 @@ local function DrawWorld()
     if not map or not Layer() then return end
     state.map = map
     Measure()
-    for i, item in ipairs(Collect(map)) do
+    local list = Collect(map, true)
+    -- the journal's giver drawn last, on top of everything
+    if list[1] and list[1][1] == "focus" then table.insert(list, table.remove(list, 1)) end
+    for i, item in ipairs(list) do
         if i > MAX_MARKS then break end
         local m = Acquire(worldPool, worldUsed)
         m:SetParent(layer)
         m:SetFrameLevel(layer:GetFrameLevel() + KIND[item[1]].level)
-        Style(m, item[1], item[2], db.size or 24)
+        Style(m, item[1], item[2], (db.size or 24) * (item[1] == "focus" and 1.5 or 1))
         m.mx, m.my = item[2].x, item[2].y
         PlaceWorld(m)
     end
@@ -256,6 +286,7 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
     local map = open and wm.GetMapID and wm:GetMapID() or nil
     if map ~= shownMap then
         shownMap = map
+        if not open then focus = nil end
         DrawWorld()
     elseif open then
         FollowZoom()
@@ -289,6 +320,18 @@ end)
 
 ns.Marks = {
     Settings = function() return db end,
+    -- the journal's "Show on map": this giver marked (bigger, on top) until the world map closes
+    Focus = function(e)
+        focus = e
+        if WorldMapFrame and WorldMapFrame:IsShown() then DrawWorld() end
+    end,
+    -- shift-left-click on the minimap button: every mark off or on
+    Toggle = function()
+        if not db then return end
+        db.shown = db.shown == false
+        Refresh()
+        return db.shown
+    end,
     Refresh = function() Refresh() end,
     World = function() return worldUsed, layer end,
     Minimap = function() return miniUsed end,

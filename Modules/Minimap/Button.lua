@@ -1,8 +1,9 @@
 --[[-------------------------------------------------------------------------
   SKQuests - minimap button: the bee on an open book
 
-  Left-click opens (or closes) the settings; right-click unlocks the tracker
-  to drag it (right-click again to lock it). It sits at one spot on the
+  Left-click opens (or closes) the journal, right-click the settings;
+  shift-left-click turns the map and minimap marks off or on, and
+  shift-right-click unlocks the tracker to drag it (again to lock it). It sits at one spot on the
   minimap's edge and is not dragged: it is meant to be gathered into
   SKTools' button box (a plain named button on the minimap, as the box looks
   for).
@@ -27,8 +28,11 @@ local function Tip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("SKQuests", 1, 0.82, 0)
     local t = ns.QuestTracker and ns.QuestTracker.Settings and ns.QuestTracker.Settings()
-    GameTooltip:AddLine("|cffffffffLeft-click|r  settings", 1, 0.82, 0)
-    GameTooltip:AddLine("|cffffffffRight-click|r  " .. ((t and t.unlocked) and "lock the tracker" or "unlock the tracker to move it"), 1, 0.82, 0)
+    local m = ns.Marks and ns.Marks.Settings and ns.Marks.Settings()
+    GameTooltip:AddLine("|cffffffffLeft-click|r  quest journal", 1, 0.82, 0)
+    GameTooltip:AddLine("|cffffffffRight-click|r  settings", 1, 0.82, 0)
+    GameTooltip:AddLine("|cffffffffShift-left-click|r  " .. ((m and m.shown == false) and "show" or "hide") .. " the map marks", 1, 0.82, 0)
+    GameTooltip:AddLine("|cffffffffShift-right-click|r  " .. ((t and t.unlocked) and "lock the tracker" or "unlock the tracker to move it"), 1, 0.82, 0)
     GameTooltip:Show()
 end
 
@@ -52,20 +56,29 @@ local function Build()
     btn.ring:SetSize(53, 53); btn.ring:SetPoint("TOPLEFT")
     btn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     btn:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then
-            -- the tracker unlocked: drag it where you like; right-click again to lock it
+        local shift = IsShiftKeyDown and IsShiftKeyDown()
+        if mouse == "RightButton" and shift then
+            -- the tracker unlocked: drag it where you like; shift-right-click again to lock it
             local T = ns.QuestTracker
             local t = T and T.Settings and T.Settings()
             if not t then return end
             t.unlocked = not t.unlocked
             T.Refresh()
-            ns.Print(t.unlocked and "tracker unlocked: drag it where you like, right-click the button again to lock it."
+            ns.Print(t.unlocked and "tracker unlocked: drag it where you like, shift-right-click the button again to lock it."
                 or "tracker locked.")
             if ns.RefreshSettings then ns.RefreshSettings() end
-            if GameTooltip:IsOwned(self) then Tip(self) end
-        else
+        elseif mouse == "RightButton" then
             ns.ToggleSettings()
+        elseif shift then
+            if ns.Marks and ns.Marks.Toggle then
+                local on = ns.Marks.Toggle()
+                ns.Print(on and "map marks shown." or "map marks hidden (shift-left-click the button to show them).")
+                if ns.RefreshSettings then ns.RefreshSettings() end
+            end
+        elseif ns.Journal then
+            ns.Journal.Toggle()
         end
+        if GameTooltip:IsOwned(self) then Tip(self) end
     end)
     btn:SetScript("OnEnter", Tip)
     btn:SetScript("OnLeave", function() if _G.GameTooltip then GameTooltip:Hide() end end)

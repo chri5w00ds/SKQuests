@@ -120,6 +120,19 @@ local function InLog(id)
     return false
 end
 
+D.Done, D.InLog, D.ReadMe = Done, InLog, ReadMe
+
+-- is this quest for you at all (your race and class)? Level and the quests before it aside
+function D.ForMe(id)
+    if not Connect() then return false end
+    if not me.race then ReadMe() end
+    local races = QDB.requiredRaces(id) or 0
+    if races ~= 0 and me.raceMask and not HasBit(races, me.raceMask) then return false end
+    local classes = QDB.requiredClasses(id) or 0
+    if classes ~= 0 and me.classMask and not HasBit(classes, me.classMask) then return false end
+    return true
+end
+
 -- holiday and other event quests (by their quest-sort number): shown only while the event is on,
 -- which these marks cannot tell - so left out
 local EVENT_SORT = { [-22] = true, [-364] = true, [-366] = true, [-369] = true, [-370] = true, [-374] = true,
@@ -128,6 +141,7 @@ local EVENT_SORT = { [-22] = true, [-364] = true, [-366] = true, [-369] = true, 
 -- can you pick this quest up now? (and why not, for the debug report)
 function D.Available(id)
     if not Connect() then return false, "no QuestieDB" end
+    if not me.level then ReadMe() end
     if Done(id) then return false, "done" end
     if InLog(id) then return false, "in your log" end
     local req = QDB.requiredLevel(id) or 0
@@ -196,6 +210,7 @@ function D.ObjectName(id) return ODB and ODB.name(id) or "?" end
 
 -- byMap[uiMap] = { { x, y, kind = "npc" | "object", id = ..., quests = { ... } }, ... }
 local byMap = {}
+local byZone = {}             -- QuestieDB's zone (AreaID, or a negative quest sort) -> its quest ids
 local building = false
 
 local function AddStarter(kind, reader, sid, qid, seen)
@@ -227,6 +242,11 @@ function D.Build(done)
         local stop = math.min(n, i + 299)
         for k = i, stop do
             local qid = ids[k]
+            local z = QDB.zoneOrSort(qid) or 0
+            if z ~= 0 then
+                byZone[z] = byZone[z] or {}
+                local t = byZone[z]; t[#t + 1] = qid
+            end
             local sb = QDB.startedBy(qid)
             if type(sb) == "table" then
                 for _, npc in ipairs(sb[1] or {}) do AddStarter("npc", NDB, npc, qid, seen) end
@@ -349,6 +369,119 @@ function D.Objectives(map, near)
         end
     end
     return out
+end
+
+----------------------------------------------------------------------
+-- The journal: quests by zone, chain links, zone names, a quest's giver
+----------------------------------------------------------------------
+
+function D.ZoneIds() return byZone end
+function D.Field(field, id)
+    if not (Connect() and QDB[field]) then return nil end
+    local ok, v = pcall(QDB[field], id)
+    if ok then return v end
+end
+
+-- quest sorts (negative zone numbers): class, profession and other quests not tied to one zone
+local SORT_NAMES = {
+    [-61] = "Warlock", [-81] = "Warrior", [-82] = "Shaman", [-141] = "Paladin", [-161] = "Mage",
+    [-162] = "Rogue", [-261] = "Hunter", [-262] = "Priest", [-263] = "Druid", [-24] = "Herbalism",
+    [-101] = "Fishing", [-121] = "Blacksmithing", [-181] = "Alchemy", [-182] = "Leatherworking",
+    [-201] = "Engineering", [-264] = "Tailoring", [-304] = "Cooking", [-324] = "First Aid",
+    [-1] = "Epic", [-284] = "Special", [-221] = "Treasure Map", [-344] = "Legendary", [-365] = "Ahn'Qiraj War",
+    [-22] = "Seasonal", [-25] = "Battlegrounds", [-364] = "Darkmoon Faire", [-369] = "Midsummer",
+    [-370] = "Brewfest", [-366] = "Lunar Festival", [-374] = "Noblegarden", [-375] = "Pilgrim's Bounty",
+    [-376] = "Love is in the Air",
+}
+local zoneNames = {}
+function D.ZoneName(z)
+    if zoneNames[z] then return zoneNames[z] end
+    local name
+    if z < 0 then
+        name = SORT_NAMES[z] or ("Other quests (" .. z .. ")")
+    else
+        if C_Map and C_Map.GetAreaInfo then name = Ask(C_Map.GetAreaInfo, z) end
+        if not name and _G.GetAreaInfo then name = Ask(GetAreaInfo, z) end
+        local map = areaToMap[z]
+        if not name and map and C_Map and C_Map.GetMapInfo then
+            local info = Ask(C_Map.GetMapInfo, map)
+            name = type(info) == "table" and Plain(info.name) or nil
+        end
+        name = name or ("Zone " .. z)
+    end
+    zoneNames[z] = name
+    return name
+end
+function D.MapOfZone(z) return areaToMap[z] end
+
+-- what kind of place a zone number is, for the journal's zone list headings:
+-- "zone" | "dungeon" | "raid" | "pvp" | "class" | "profession" | "event" | "other"
+local RAIDS = { [2717] = true, [2159] = true, [1977] = true, [2677] = true, [3429] = true, [3428] = true, [3456] = true }
+local DUNGEONS = { [2437] = true, [718] = true, [1581] = true, [209] = true, [719] = true, [717] = true, [133] = true,
+    [721] = true, [491] = true, [796] = true, [722] = true, [1337] = true, [1176] = true, [978] = true, [2100] = true,
+    [1477] = true, [1417] = true, [1584] = true, [1583] = true, [2557] = true, [2057] = true, [2017] = true }
+local PVP = { [2597] = true, [3277] = true, [3358] = true, [-25] = true }
+local CLASS = { [-61] = true, [-81] = true, [-82] = true, [-141] = true, [-161] = true, [-162] = true, [-261] = true,
+    [-262] = true, [-263] = true, [-372] = true }
+local PROFESSION = { [-24] = true, [-101] = true, [-121] = true, [-181] = true, [-182] = true, [-201] = true,
+    [-264] = true, [-304] = true, [-324] = true, [-371] = true, [-373] = true }
+local EVENT = { [-22] = true, [-364] = true, [-366] = true, [-369] = true, [-370] = true, [-374] = true,
+    [-375] = true, [-376] = true, [-1002] = true, [-1003] = true, [-1005] = true }
+local qdbDungeons                 -- QuestieDB's own dungeon list, when it has one
+local function QdbDungeons()
+    if qdbDungeons then return qdbDungeons end
+    qdbDungeons = {}
+    local ok, zdb = pcall(L.Support.Get, "ZoneDB")
+    local src = ok and type(zdb) == "table" and type(zdb.private) == "table" and zdb.private.dungeons
+    if type(src) == "string" then
+        local f = loadstring(src)
+        local okT, t = pcall(f or error)
+        src = okT and t or nil
+    end
+    if type(src) == "table" then for a in pairs(src) do qdbDungeons[a] = true end end
+    return qdbDungeons
+end
+function D.ZoneKind(z)
+    if PVP[z] then return "pvp" end
+    if z < 0 then
+        return CLASS[z] and "class" or PROFESSION[z] and "profession" or EVENT[z] and "event" or "other"
+    end
+    if RAIDS[z] then return "raid" end
+    if DUNGEONS[z] or (L and QdbDungeons()[z]) then return "dungeon" end
+    return "zone"
+end
+
+-- the zone (AreaID) for a game map: the one of its areas with the most quests
+function D.ZoneOfMap(map)
+    local best, most
+    for a, m in pairs(areaToMap) do
+        if m == map then
+            local n = byZone[a] and #byZone[a] or 0
+            if not most or n > most then best, most = a, n end
+        end
+    end
+    return best
+end
+
+-- who starts a quest, and where: { kind = "npc" | "object" | "item", id, name, map, x, y }
+-- (the spot on `prefer` map first, when the giver stands there)
+function D.Starter(qid, prefer)
+    if not Connect() then return nil end
+    local sb = QDB.startedBy(qid)
+    if type(sb) ~= "table" then return nil end
+    local function From(kind, reader, ids, name)
+        for _, sid in ipairs(ids or {}) do
+            local places = Places(reader, sid)
+            local map, pts = prefer, prefer and places[prefer]
+            if not pts then map, pts = next(places) end
+            local e = { kind = kind, id = sid, name = name(sid) }
+            if pts and pts[1] then e.map, e.x, e.y = map, pts[1][1], pts[1][2] end
+            return e
+        end
+    end
+    return From("npc", NDB, sb[1], D.NpcName) or From("object", ODB, sb[2], D.ObjectName)
+        or (sb[3] and sb[3][1] and { kind = "item", id = sb[3][1],
+            name = IDB and IDB.name and IDB.name(sb[3][1]) or "an item" }) or nil
 end
 
 function D.Debug(print)

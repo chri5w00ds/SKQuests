@@ -21,11 +21,32 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
    - the bee: where your unfinished quests' targets are (creatures, objects, and who drops the
      items); spawns close together share one mark, in the middle of them.
    Each kind can be switched off on the Map marks tab, with sizes and the smoke's darkness.
-3. The journal: quest chains, the next quest in each, and where to go.
+3. **Journal** (needs QuestieDB; left-click the minimap button or `/skq journal`): a guide and a
+   diary. Kalimdor and the Eastern Kingdoms side by side, drawn from the game's own world map:
+   scroll to zoom, drag to move, click a zone itself (lit gold under the mouse). The zone names show,
+   all together, once you have zoomed in far enough for every zone to hold its name; a zone with every quest for you done is lit green.
+   Each dungeon and raid is a round badge at its door (a key for a dungeon, a skull for a raid). It
+   opens on the zone you are in.
+   - Pick a zone or badge and a pane slides in over the other continent: the zone's quest chains as
+     rounded buttons ("3/5" done), its single quests, and its finished chains (greyed).
+   - Pick a chain for its flowchart: a box for each step, branches side by side, each marked by
+     shape - a tick (done, with the day), "?" (ready to hand in), dots (in your log), "!" (you can
+     take it now) or a padlock (not yet, and why).
+   - Pick a step for its story, who gives it and "Show on map" (the world map on that giver, their
+     mark bigger, on top and pulsing five times until you close the map) along the bottom of the pane. Stories are kept
+     once a quest giver has shown you the quest or it has been in your log, with the giver's words
+     when you handed it in; for other quests, the text from LibQuestDB when installed (the QuestDB
+     addon, optional), or else QuestieDB's short objectives line.
+   - Along the top: search (quests, zones, dungeons and raids), Class, Professions and Here, each
+     sliding a pane down over the map. Every quest for your race and class is in the journal, done
+     or not; the diary (days and stories) is kept per character.
 4. A numbered route on the map.
 
-The minimap button (the bee on a book, for SKTools' button box to gather): left-click opens the settings (as does `/skq`), right-click unlocks the tracker to drag it, and right-click again locks it. `/skq reset` puts the tracker back in its place; `/skq debug tracker` and
-`/skq debug marks` print what they see.
+The minimap button (the bee on a book, for SKTools' button box to gather): left-click opens the
+journal, right-click the settings (as does `/skq`), shift-left-click hides or shows every map mark,
+and shift-right-click unlocks the tracker to drag it (again to lock it). `/skq reset` puts the
+tracker back in its place; `/skq debug tracker`, `/skq debug marks` and `/skq debug journal` print
+what they see.
 
 Built so it can later become a tab of SKTools: the modules use the same services SKTools gives its
 own (Host.lua stands in for them), and settings are stored the same way.
@@ -36,10 +57,23 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 - Quest data: read live from **QuestieDB** by the Questie contributors
   (https://github.com/Questie/QuestieDB, GPLv3); nothing of it is copied into SKQuests.
+- Quest stories (optional): **LibQuestDB** (the QuestDB addon on CurseForge, MIT), read live when
+  installed; nothing of it is copied into SKQuests.
 - Minimap marks: **HereBeDragons** (by Nevcairiel), SKTools' minimap-only copy of its Pins part.
 
 ## Changes
 
+0.7.4: Journal: Here (and opening the journal) zooms the map in on the zone you are in; the continent names under the maps are gone (the map art names them).
+0.7.3: Journal map: the zone names show all together, once you have zoomed in far enough for every zone to hold its name (never only some of them). Zooming in stops on that point on the way, and goes far enough for it.
+0.7.2: The journal's title says SKQuests; its panes are in the window's navy.
+0.7.1: "Show on map": the giver's mark pulses five times, once a second, then stays at its larger size.
+0.7.0: Journal map: the zones themselves are clicked (lit gold under the mouse), no boxes on the names; scroll to zoom, drag to move; a zone's name shows once it is big enough on screen to hold it; a zone with every quest done is lit green.
+0.6.1: Fixed an error when opening a chain in the journal (the quest colour passed one value too many).
+0.6.0: The journal redrawn: both continents side by side from the game's world map, zones as parchment tags (green when done), dungeons and raids as badges at their doors, a pane that slides in with the zone's chains as rounded buttons, each chain as a flowchart with its branches, and the story along the bottom. Search for quests, zones and dungeons; Class, Professions and Here along the top. New file: Modules/Journal/Window.lua.
+0.5.0: Quest stories from LibQuestDB (the QuestDB addon, optional): every quest's text, done ones included, where SKQuests has not kept the game's own. `/skq debug journal` says whether it is found.
+0.4.2: Stories are also kept when a quest giver shows you a quest (taken or not), with the giver's words when you hand it in. A quest with no story kept shows QuestieDB's short objectives line instead, when it has one. `/skq debug journal` says whether QuestieDB has those lines.
+0.4.1: The journal's zone list is grouped under headings: Zones, Dungeons, Raids, Class, Professions, PvP, Events and Other.
+0.4.0: The journal (stage 3): quest chains and single quests zone by zone, every step marked by shape, who gives it and "Show on map", and each quest's story kept as a diary. Minimap button: left-click the journal, right-click settings, shift-left-click the map marks, shift-right-click the tracker. "Show the marks" switch on the Map marks tab. New file: Modules/Journal/Journal.lua.
 0.3.2: Map marks' defaults: 24 px on the world map, 15 px on the minimap, targets grouped within 5% of the map, smoke 60%.
 0.3.1: Fewer target marks: a target's spawns close together become one mark in the middle of them ("Group targets this close" on the Map marks tab). Quest givers are now the bee with a book, targets the bee.
 0.3.0: Map and minimap marks from QuestieDB: quests to pick up (the bee), to hand in (the green bee with a tick) and your quests' targets (the bee with a book), on a Map marks tab. New files: Libs, Modules/Data, Modules/Marks, Media/MarkGiver, MarkHandIn, MarkObjective, Smoke.

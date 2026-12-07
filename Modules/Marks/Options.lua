@@ -34,6 +34,10 @@ local function Build(panel)
     Kind("objectives", "Your quests' targets", "The bee: where the creatures, objects and item drops your unfinished "
         .. "quests need are. Spawns close together share one mark.", L, -132, "MarkGiver")
 
+    local all = panel:Add(W.Check(panel, "Show the marks",
+        function() return M().shown ~= false end,
+        function(v) M().shown = v and true or false; R() end, CW), R2, -132)
+    all.tooltip = "Every mark on or off at once. Shift-left-click the minimap button does the same."
     local mini = panel:Add(W.Check(panel, "On the minimap too",
         function() return M().minimap ~= false end,
         function(v) M().minimap = v and true or false; R() end, CW), R2, -80)

@@ -90,22 +90,26 @@ SLASH_SKQUESTS2 = "/skquests"
 SlashCmdList.SKQUESTS = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     local word, rest = msg:match("^(%S*)%s*(.-)$")
-    if word == "" then
+    if word == "" or word == "settings" then
         ns.ToggleSettings()
+    elseif word == "journal" or word == "j" then
+        if ns.Journal then ns.Journal.Toggle() end
     elseif word == "debug" then
         local what = rest ~= "" and rest or "tracker"
         if what == "tracker" and ns.QuestTracker and ns.QuestTracker.Debug then
             ns.Report("debug tracker", ns.QuestTracker.Debug)
         elseif what == "marks" and ns.Marks and ns.Marks.Debug then
             ns.Report("debug marks", ns.Marks.Debug)
+        elseif what == "journal" and ns.Journal and ns.Journal.Debug then
+            ns.Report("debug journal", ns.Journal.Debug)
         else
-            ns.Print("debug what? /skq debug tracker, /skq debug marks")
+            ns.Print("debug what? /skq debug tracker, /skq debug marks, /skq debug journal")
         end
     elseif word == "reset" then
         if ns.QuestTracker and ns.QuestTracker.ResetPosition then ns.QuestTracker.ResetPosition() end
         ns.Print("tracker back in its place.")
     else
-        ns.Print("commands: /skq (settings), /skq reset (tracker position), /skq debug tracker, /skq debug marks")
+        ns.Print("commands: /skq (settings), /skq journal, /skq reset (tracker position), /skq debug tracker, /skq debug marks, /skq debug journal")
     end
 end
 

@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: SKQuests
+## Notes: A quest tracker on dark cards, with timers, group progress on hover and quest item buttons. A quest journal and map route are on the way. /skq for settings.
+## Author: Scotskoogen-Chris
+## Version: 0.2.11
+## IconTexture: Interface\AddOns\SKQuests\Media\Logo
+## SavedVariables: SKQuestsDB
+## SavedVariablesPerCharacter: SKQuestsCharDB
+## X-Category: Quests
+## X-License: GPLv3
+
+Host.lua
+Widgets.lua
+Settings.lua
+Modules\Tracker\Tracker.lua
+Modules\Tracker\Options.lua
+Modules\Minimap\Button.lua

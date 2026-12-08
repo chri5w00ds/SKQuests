@@ -13,14 +13,8 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
    - Timed quests count down (red and blinking in the last minute); failed quests say so.
    - Quest items are buttons on the quest's card; Spoken's Play buttons show when Spoken is installed.
    - The game's own tracker steps aside (see-through and click-through) while this one is on.
-2. **Map marks** (needs the QuestieDB addon, its WoW Forever build): on the world map and the
-   minimap, each on a soft dark smoke, with a tooltip of who and which quests:
-   - the bee with a book: someone with a quest you can pick up now (your level, race and class, and
-     the quests before it done; grey quests left out unless you ask for them),
-   - the green bee with a tick: where to hand in a finished quest,
-   - the bee: where your unfinished quests' targets are (creatures, objects, and who drops the
-     items); spawns close together share one mark, in the middle of them.
-   Each kind can be switched off on the Map marks tab, with sizes and the smoke's darkness.
+2. **Map marks** (needs the QuestieDB addon, its WoW Forever build): see stage 4. Everything else is
+   left to the game's own quest markers.
 3. **Journal** (needs QuestieDB; left-click the minimap button or `/skq journal`): a guide and a
    diary. Kalimdor and the Eastern Kingdoms side by side, drawn from the game's own world map:
    scroll to zoom, drag to move, click a zone itself (lit gold under the mouse). The zone names show,
@@ -42,7 +36,15 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
    - Along the top: search (quests, zones, dungeons and raids), Class, Professions and Here, each
      sliding a pane down over the map. Every quest for your race and class is in the journal, done
      or not; the diary (days and stories) is kept per character.
-4. A numbered route on the map.
+4. **The tracked chain**: press Track on a chain's flowchart in the journal (again to stop; one chain
+   at a time) and its next five stops show on the world map and the minimap, each on a soft dark
+   smoke with its step number, the next one pulsing, and a tooltip of who, what and which step:
+   - the bee with a book: the chain's first giver,
+   - the bee: a later step to pick up, or a step's targets (creatures, objects, and who drops the
+     items; spawns close together share one spot),
+   - the green bee with a tick: where to hand a step in.
+   A finished chain stops being tracked by itself. Shift-left-click the minimap button hides or shows
+   the marks; sizes and the smoke's darkness are on the Map marks tab.
 
 The minimap button (the bee on a book, for SKTools' button box to gather): left-click opens the
 journal, right-click the settings (as does `/skq`), shift-left-click hides or shows every map mark,
@@ -65,6 +67,10 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.9.3: Journal: a wide chain's flowchart opens zoomed out to fit (down to half size), its boxes never squeezed below a readable width; drag empty space in a pane to move its content up, down and sideways; a chart wider than the pane opens on your current step.
+0.9.2: Journal: shift + mouse wheel over a chain's flowchart zooms it (half to double size; the zoom is kept).
+0.9.1: Journal: drag the story strip's top edge (the gold grip) up or down to resize it; the height is kept.
+0.9.0: Stage 4, the tracked chain. The map marks no longer cover every giver, target and hand-in (the game's own quest markers do that); instead, Track a chain on its flowchart in the journal and its next five stops show on the world map and minimap, numbered by step, the next one pulsing: the bee with a book for the chain's first giver, the bee for later pick-ups and targets, the green bee for hand-ins. A finished chain stops being tracked by itself. The Map marks tab is cut down to match.
 0.8.4: Quests you can never do any more count as finished, so they never keep a chain or a zone from done (green): the other side of a choice you made, a quest your level is now past, a quest no one gives, and anything that needs one of these. They show a grey cross and say why.
 0.8.3: A zone's chains in a leveller's order, each chain kept whole: Ready now (next step to take or hand in, grouped by quest hub, the hub nearest you first), In progress, Coming up (in the order they open), then single quests and finished chains.
 0.8.2: A lead-in (breadcrumb) quest you went past - its follow-up already taken or done - shows as skipped (">>") in the journal, counts as finished, and gets no map mark (the game no longer offers it). Done steps in a chain's flowchart are filled in SKTools' pastel health green.

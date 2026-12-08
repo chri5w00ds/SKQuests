@@ -1,12 +1,15 @@
 --[[-------------------------------------------------------------------------
   SKQuests - map marks
 
-  On the world map and the minimap, from QuestieDB (Modules/Data):
-    the bee with a book      someone with a quest you can pick up now
-    the green bee with tick  where to hand in a quest you have finished
-    the bee                  where your unfinished quests' targets are (spawns close together
-                             grouped into one mark)
-  Each on a soft dark smoke. Hover one for who and which quests.
+  Only the quest chain you track (the Track button on a chain's flowchart in
+  the journal): its next five stops on the world map and the minimap, each
+  with its step number, the next one pulsing. Everything else is left to the
+  game's own quest markers.
+    the bee with a book      the chain's first giver
+    the bee                  a later step to pick up, or a step's targets (spawns close
+                             together grouped into one spot)
+    the green bee with tick  where to hand a step in
+  Each on a soft dark smoke. Hover one for who, what and which step.
 
   The world map marks sit on a layer of our own over the map, never among
   the map's own pin providers: in a fight the game blocks its own quest
@@ -21,24 +24,21 @@ local D = ns.QuestData
 local HBDPins = LibStub and LibStub("SKTools-HereBeDragons-Pins-Minimap", true)
 
 ns.MARK_DEFAULTS = {
-    givers = true,           -- quests you can pick up
-    handins = true,          -- quests to hand in
-    objectives = true,       -- your quests' targets
-    shown = true,            -- all marks on (shift-left-click the minimap button)
+    shown = true,            -- the tracked chain's marks on (shift-left-click the minimap button)
     minimap = true,          -- on the minimap as well as the world map
-    hideGrey = true,         -- not quests grey for you (6 or more levels below you)
     size = 24,               -- on the world map
     miniSize = 15,           -- on the minimap
     smoke = 0.6,             -- how dark the smoke behind each mark
-    group = 0.05,            -- targets' spawns this close together (of the map's width) make one mark
 }
 
 local KIND = {
-    giver     = { tex = "MarkObjective", level = 30 },   -- the bee with a book
-    handin    = { tex = "MarkHandIn",    level = 40 },   -- the green bee with a tick
+    start     = { tex = "MarkObjective", level = 30 },   -- the bee with a book: the chain's first giver
+    pick      = { tex = "MarkGiver",     level = 30 },   -- the bee: a later step to pick up
+    objective = { tex = "MarkGiver",     level = 20 },   -- the bee: a step's targets
+    hand      = { tex = "MarkHandIn",    level = 40 },   -- the green bee with a tick
     focus     = { tex = "MarkObjective", level = 60 },   -- a giver the journal asked to show
-    objective = { tex = "MarkGiver",     level = 20 },   -- the bee
 }
+local SAYS = { start = "Pick up", pick = "Pick up", objective = "Do", hand = "Hand in" }
 local MAX_MARKS = 400        -- per map, so nothing can ever flood it
 
 local db
@@ -61,18 +61,21 @@ local function OnEnter(self)
     local e = self.entry
     if not (e and _G.GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    local who = e.kind == "object" and D.ObjectName(e.id) or D.NpcName(e.id)
-    if self.kind == "giver" or self.kind == "focus" then
-        GameTooltip:SetText(who, 1, 1, 1)
-        GameTooltip:AddLine(self.kind == "focus" and "From the journal:" or "Quests to pick up:", 1, 0.82, 0)
-    elseif self.kind == "handin" then
-        GameTooltip:SetText(who, 1, 1, 1)
-        GameTooltip:AddLine("Hand in:", 0.25, 0.9, 0.25)
-    else
+    local who = e.who == "object" and D.ObjectName(e.id) or D.NpcName(e.id)
+    if self.kind == "focus" then
+        GameTooltip:SetText(D.NpcName(e.id), 1, 1, 1)
+        GameTooltip:AddLine("From the journal:", 1, 0.82, 0)
+    elseif self.kind == "objective" then
         GameTooltip:SetText(e.what or who, 1, 1, 1)
         if e.what and e.what ~= who then GameTooltip:AddLine(who, 0.8, 0.8, 0.8) end
         if (e.count or 1) > 1 then GameTooltip:AddLine(("%d spawn points around here"):format(e.count), 0.8, 0.8, 0.8) end
-        GameTooltip:AddLine("For:", 1, 0.82, 0)
+    else
+        GameTooltip:SetText(who, 1, 1, 1)
+    end
+    if e.step then
+        local r, g, b = 1, 0.82, 0
+        if self.kind == "hand" then r, g, b = 0.25, 0.9, 0.25 end
+        GameTooltip:AddLine(("%s (step %d of your tracked chain):"):format(SAYS[self.kind] or "", e.step), r, g, b)
     end
     for _, qid in ipairs(e.quests or {}) do
         local text, r, g, b = QuestLine(qid)
@@ -91,40 +94,64 @@ local function NewMark()
     m.smoke:SetPoint("CENTER")
     m.icon = m:CreateTexture(nil, "ARTWORK")
     m.icon:SetAllPoints()
+    -- the step number: a small navy disc with a gold edge, top right
+    m.badgeEdge = m:CreateTexture(nil, "OVERLAY", nil, 1)
+    m.badgeEdge:SetTexture(ns.MEDIA .. "Circle")
+    m.badgeEdge:SetVertexColor(1, 0.82, 0, 1)
+    m.badgeEdge:SetPoint("CENTER", m, "TOPRIGHT", -2, -2)
+    m.badge = m:CreateTexture(nil, "OVERLAY", nil, 2)
+    m.badge:SetTexture(ns.MEDIA .. "Circle")
+    m.badge:SetVertexColor(0.04, 0.08, 0.19, 1)
+    m.badge:SetPoint("CENTER", m.badgeEdge, "CENTER")
+    m.num = m:CreateFontString(nil, "OVERLAY")
+    m.num:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "")
+    m.num:SetPoint("CENTER", m.badgeEdge, "CENTER", 0, 0)
+    m.num:SetTextColor(1, 0.82, 0)
     m:SetScript("OnEnter", OnEnter)
     m:SetScript("OnLeave", OnLeave)
     m:Hide()
     return m
 end
 
--- the journal's giver pulses: five beats, one a second, then stays (a redraw keeps its beat, not restarts it)
+-- the journal's giver pulses five beats, one a second, then stays (a redraw keeps its beat, not
+-- restarts it); the tracked chain's next stop pulses as long as it is the next
 local PULSES, GROW = 5, 0.35
 local function Pulse(m)
     local e = m.entry
     local t = GetTime() - (e.pulseStart or 0)
-    if t >= PULSES then
+    if not e.first and t >= PULSES then
         m:SetScript("OnUpdate", nil)
         m:SetSize(m.base, m.base)
         m.smoke:SetSize(m.base * 1.7, m.base * 1.45)
         return
     end
-    local k = 1 + GROW * math.sin(math.pi * (t % 1))
+    local k = 1 + (e.first and 0.22 or GROW) * math.sin(math.pi * (t % 1))
     m:SetSize(m.base * k, m.base * k)
     m.smoke:SetSize(m.base * k * 1.7, m.base * k * 1.45)
 end
 
-local function Style(m, kind, entry, size)
+local function Style(m, kind, entry, size, pulse)
     m.kind, m.entry = kind, entry
     m.base = size
     m:SetScript("OnUpdate", nil)
     if kind == "focus" then
         entry.pulseStart = entry.pulseStart or GetTime()
         if GetTime() - entry.pulseStart < PULSES then m:SetScript("OnUpdate", Pulse) end
+    elseif pulse and entry.first then
+        entry.pulseStart = entry.pulseStart or GetTime()
+        m:SetScript("OnUpdate", Pulse)
     end
     m:SetSize(size, size)
     m.icon:SetTexture(ns.MEDIA .. KIND[kind].tex)
     m.smoke:SetSize(size * 1.7, size * 1.45)
     m.smoke:SetAlpha(db.smoke or 0.6)
+    local b = math.max(10, math.floor(size * 0.55 + 0.5))
+    m.badgeEdge:SetSize(b, b)
+    m.badge:SetSize(b - 2, b - 2)
+    m.num:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(7, math.floor(b * 0.62)), "")
+    local n = entry.step
+    m.badgeEdge:SetShown(n ~= nil); m.badge:SetShown(n ~= nil); m.num:SetShown(n ~= nil)
+    if n then m.num:SetText(tostring(n)) end
     m:Show()
 end
 
@@ -141,21 +168,25 @@ local function ReleaseAll(pool, used)
     end
 end
 
--- what to show on a map: { { kind, entry }, ... }, objectives first so the others sit above them
+-- what to show on a map: { { kind, entry }, ... }: the tracked chain's next stops here (objectives
+-- first so the others sit above them), and the journal's "Show on map" giver
 local focus                   -- { map, x, y, kind, id, quests }: shown till the world map closes
+local stops = {}              -- the tracked chain's next stops (from the journal), made fresh on each redraw
 local function Collect(map, world)
     local out = {}
     if not (D.Connected() and D.Ready()) then return out end
     if world and focus and focus.map == map then out[#out + 1] = { "focus", focus } end
     if db.shown == false then return out end
-    local filter
-    if db.hideGrey and ns.QuestDifficulty then
-        filter = function(qid) return ns.QuestDifficulty(D.Level(qid)) ~= "trivial" end
+    for i, st in ipairs(stops) do
+        if st.map == map then
+            st.first = i == 1
+            if st.kind == "objective" then table.insert(out, 1, { st.kind, st }) else out[#out + 1] = { st.kind, st } end
+        end
     end
-    if db.objectives then for _, e in ipairs(D.Objectives(map, db.group or 0.05)) do out[#out + 1] = { "objective", e } end end
-    if db.givers then for _, e in ipairs(D.Givers(map, filter)) do out[#out + 1] = { "giver", e } end end
-    if db.handins then for _, e in ipairs(D.HandIns(map)) do out[#out + 1] = { "handin", e } end end
     return out
+end
+local function MakeStops()
+    stops = (ns.Journal and ns.Journal.Stops and ns.Journal.Stops()) or {}
 end
 
 ----------------------------------------------------------------------
@@ -220,7 +251,7 @@ local function DrawWorld()
         local m = Acquire(worldPool, worldUsed)
         m:SetParent(layer)
         m:SetFrameLevel(layer:GetFrameLevel() + KIND[item[1]].level)
-        Style(m, item[1], item[2], (db.size or 24) * (item[1] == "focus" and 1.5 or 1))
+        Style(m, item[1], item[2], (db.size or 24) * (item[1] == "focus" and 1.5 or 1), true)
         m.mx, m.my = item[2].x, item[2].y
         PlaceWorld(m)
     end
@@ -265,6 +296,7 @@ end
 local pending = false
 local function Refresh()
     if not db then return end
+    MakeStops()
     DrawWorld()
     DrawMinimap()
 end
@@ -339,10 +371,11 @@ ns.Marks = {
         D.Debug(print)
         print(("map marks: %s; world map %s: %d marks; minimap: %d marks; minimap library %s"):format(state.why,
             tostring(state.map or "closed"), state.world, state.mini, HBDPins and "found" or "missing"))
-        local map = C_Map and C_Map.GetBestMapForUnit and Plain(C_Map.GetBestMapForUnit("player"))
-        if map and D.Ready() then
-            local g, h, o = #D.Givers(map), #D.HandIns(map), #D.Objectives(map, db and db.group or 0.05)
-            print(("  here (map %d): %d givers with quests for you, %d hand-ins, %d objective places"):format(map, g, h, o))
+        local c = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
+        print("  tracked chain: " .. (c and c.name or "none (Track one on a chain's flowchart in the journal)"))
+        for i, st in ipairs(stops) do
+            print(("  %d. step %d %s %s on map %s at %.0f, %.0f"):format(i, st.step, st.kind, D.Name(st.quest),
+                tostring(st.map), (st.x or 0) * 100, (st.y or 0) * 100))
         end
     end,
 }

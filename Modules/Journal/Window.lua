@@ -36,7 +36,9 @@ local PAD = 14
 local AREA_W = WIDTH - PAD * 2
 local AREA_H = HEIGHT - TOP - PAD
 local HALF = AREA_W / 2
-local STORY_H = 150
+local STORY_H = 150           -- the story strip's height at first; drag its top edge to change it
+local STORY_MIN = 90
+local function StoryH() return (J.Window() and J.Window().storyH) or STORY_H end
 local KALIMDOR, EASTERN = 1414, 1415
 
 -- the colours: parchment tags, green when done, dark panes with bronze edges
@@ -140,19 +142,43 @@ local function Round(f, fill, edge)
 end
 
 -- mouse wheel scrolling of a content frame inside a clipped holder
+-- (the content may be scaled - the flowchart's zoom - so its size and the offsets are in its own
+-- units; a content wider than the holder (a wide flowchart) also moves sideways)
 local function Scroller(holder, content)
-    holder.off = 0
+    holder.off, holder.offX = 0, 0
     holder:EnableMouseWheel(true)
-    function holder:SetOffset(v)
-        local most = math.max(0, (content:GetHeight() or 0) - (self:GetHeight() or 0))
+    function holder:SetOffset(v, vx)
+        local sc = content:GetScale() or 1
+        local vw = self:GetWidth() or 0
+        local cw = content.fixedW or (vw / sc)
+        local most = math.max(0, (content:GetHeight() or 0) * sc - (self:GetHeight() or 0))
+        local mostX = math.max(0, cw * sc - vw)
         self.off = math.max(0, math.min(most, v))
+        self.offX = math.max(0, math.min(mostX, vx or self.offX or 0))
         content:ClearAllPoints()
-        content:SetPoint("TOPLEFT", self, "TOPLEFT", 0, self.off)
-        content:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, self.off)
+        content:SetPoint("TOPLEFT", self, "TOPLEFT", -self.offX / sc, self.off / sc)
+        content:SetWidth(cw)
     end
-    holder:SetScript("OnMouseWheel", function(self, delta) self:SetOffset(self.off - delta * 40) end)
+    holder:SetScript("OnMouseWheel", function(self, delta)
+        if IsShiftKeyDown() and self.OnZoom then self.OnZoom(delta) return end
+        self:SetOffset(self.off - delta * 40)
+    end)
+    -- drag on empty space: move the content (both ways)
+    holder:EnableMouse(true)
+    holder:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        local x, y = GetCursorPosition()
+        local s = self:GetEffectiveScale() or 1
+        self.grab = { x / s, y / s, self.off, self.offX }
+        self:SetScript("OnUpdate", function(h)
+            local x2, y2 = GetCursorPosition()
+            local g = h.grab
+            h:SetOffset(g[3] + (y2 / s - g[2]), g[4] - (x2 / s - g[1]))
+        end)
+    end)
+    holder:SetScript("OnMouseUp", function(self) self.grab = nil; self:SetScript("OnUpdate", nil) end)
     pcall(holder.SetClipsChildren, holder, true)
-    holder:SetOffset(0)
+    holder:SetOffset(0, 0)
 end
 
 ----------------------------------------------------------------------
@@ -775,7 +801,7 @@ local function Fit()
     local body = pane.body
     body:ClearAllPoints()
     body:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -56)
-    body:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -10, (view and view.step) and (STORY_H + 14) or 10)
+    body:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -10, (view and view.step) and (StoryH() + 14) or 10)
     pane.story:SetShown(view and view.step and true or false)
 end
 
@@ -820,8 +846,35 @@ end
 
 -- a chain's flowchart: each depth a row, branches side by side, joined by elbow lines
 local BOX_H, ROW_GAP, COL_GAP = 40, 26, 10
+local BOX_MIN, BOX_MAX = 110, 170
+-- the most boxes side by side in a chain's flowchart (its widest row)
+local function Widest(chain)
+    local count, most = {}, 1
+    for _, q in ipairs(chain.steps) do
+        local d = J.Depth(q)
+        count[d] = (count[d] or 0) + 1
+        most = math.max(most, count[d])
+    end
+    return most
+end
+-- the zoom a chain opens at: yours, or less (down to half) if its widest row would not fit (shift +
+-- wheel then zooms it as you like)
+local function FlowZoom(chain)
+    local z = J.Window().flowZoom or 1
+    local n = Widest(chain)
+    local need = n * BOX_MIN + (n - 1) * COL_GAP
+    local view_ = (pane:GetWidth() or HALF) - 20
+    if need * z > view_ then z = math.max(0.5, view_ / need) end
+    return z
+end
 local function PaintFlow(chain)
-    local w = (pane:GetWidth() or HALF) - 20
+    local w = ((pane:GetWidth() or HALF) - 20) / (pane.content:GetScale() or 1)
+    do
+        local n = Widest(chain)
+        local need = n * BOX_MIN + (n - 1) * COL_GAP
+        pane.content.fixedW = math.max(w, need)
+        w = pane.content.fixedW
+    end
     local rows, at = {}, {}
     local inChain = {}
     for _, q in ipairs(chain.steps) do inChain[q] = true end
@@ -850,7 +903,7 @@ local function PaintFlow(chain)
             return a < b
         end)
         local n = #row
-        local bw = math.max(70, math.min(170, (w - (n - 1) * COL_GAP) / n))
+        local bw = math.max(BOX_MIN, math.min(BOX_MAX, (w - (n - 1) * COL_GAP) / n))
         local total = n * bw + (n - 1) * COL_GAP
         local x = math.max(0, (w - total) / 2)
         for _, q in ipairs(row) do
@@ -872,6 +925,7 @@ local function PaintFlow(chain)
             b:Paint(b.fill, b.edge)
             b:Show()
             pos[q] = { x + bw / 2, y, y + BOX_H }
+            if view.step == q then pane.content.pickX = x + bw / 2 end
             x = x + bw + COL_GAP
         end
         -- the lines from each box's steps before it: down, across, down
@@ -941,10 +995,23 @@ Paint = function()
     pane.title:SetText(view.title or "")
     pane.sub:SetText(view.sub or "")
     pane.back:SetShown(view.back and true or false)
+    local flow = view.kind == "flow" and view.chain
+    pane.track:SetShown(flow and true or false)
+    if flow then pane.track:SetLabel(J.IsTracked(view.chain) and "Tracking" or "Track") end
     Fit()
+    pane.content.fixedW, pane.content.pickX = nil, nil
+    if view.kind == "flow" and not view.zoom then view.zoom = FlowZoom(view.chain) end
+    pane.content:SetScale(view.kind == "flow" and view.zoom or 1)
     if view.kind == "flow" then PaintFlow(view.chain)
     else PaintList(view.items and view.items() or {}) end
-    pane.body:SetOffset(view.keepOff and pane.body.off or 0)
+    -- sideways: kept, or (a new chart wider than the pane) the picked step in the middle
+    local offX = 0
+    if view.keepOff then offX = pane.body.offX
+    elseif pane.content.pickX then
+        local sc = pane.content:GetScale() or 1
+        offX = pane.content.pickX * sc - (pane.body:GetWidth() or 0) / 2
+    end
+    pane.body:SetOffset(view.keepOff and pane.body.off or 0, offX)
     view.keepOff = nil
     PaintStory()
     PaintPins()
@@ -961,7 +1028,8 @@ local function GroupItems(g, back)
                 if not J.Finished(s) then st = J.Status(s); break end
             end
         end
-        return { text = c.name, count = ("%d/%d"):format(c.done, #c.steps), state = st, grey = grey,
+        return { text = c.name, count = (J.IsTracked(c) and "|cffffd100Tracking|r  " or "") .. ("%d/%d"):format(c.done, #c.steps),
+            state = st, grey = grey, edge = J.IsTracked(c) and { GOLD[1], GOLD[2], GOLD[3], 1 } or nil,
             onClick = function() JW.ShowChain(c, cur) end }
     end
     -- open chains in a leveller's order: ready now (by hub, nearest first), in progress, coming up
@@ -1235,16 +1303,36 @@ local function BuildPane()
     pane.back:SetScript("OnClick", function() JW.Back() end)
     pane.title = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     pane.title:SetPoint("TOPLEFT", 12, -24)
-    pane.title:SetPoint("RIGHT", -40, 0)
+    pane.title:SetPoint("RIGHT", -132, 0)
     pane.title:SetJustifyH("LEFT")
     pane.sub = pane:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     pane.sub:SetPoint("TOPLEFT", 12, -42)
     W.CloseButton(pane, function() JW.Close() end):SetPoint("TOPRIGHT", -4, -4)
+    -- Track: this chain's next stops on the map and minimap (one chain at a time)
+    pane.track = W.Button(pane, "Track", 90, function()
+        if not (view and view.chain) then return end
+        if J.IsTracked(view.chain) then J.Track(nil) else J.Track(view.chain) end
+        view.keepOff = true
+        Paint()
+    end, 20)
+    pane.track:SetPoint("TOPRIGHT", -36, -26)
+    pane.track.tooltip = "Mark this chain's next five stops on the world map and the minimap, numbered by step. "
+        .. "Click again to stop. One chain at a time."
 
     pane.body = CreateFrame("Frame", nil, pane)
     pane.content = CreateFrame("Frame", nil, pane.body)
     pane.content:SetHeight(10)
     Scroller(pane.body, pane.content)
+    -- shift + mouse wheel over a chain's flowchart: zoom it (half to double size, kept)
+    pane.body.OnZoom = function(delta)
+        if not (view and view.kind == "flow") then return end
+        local w = J.Window()
+        local z = math.max(0.5, math.min(2, (view.zoom or w.flowZoom or 1) * (delta > 0 and 1.15 or 1 / 1.15)))
+        if math.abs(z - 1) < 0.03 then z = 1 end
+        w.flowZoom, view.zoom = z, z
+        view.keepOff = true
+        Paint()
+    end
     pane.note = pane.body:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     pane.note:SetPoint("TOP", 0, -40)
     pane.note:SetWidth(HALF - 60)
@@ -1253,7 +1341,46 @@ local function BuildPane()
     local s = CreateFrame("Frame", nil, pane)
     s:SetPoint("BOTTOMLEFT", 10, 10)
     s:SetPoint("BOTTOMRIGHT", -10, 10)
-    s:SetHeight(STORY_H)
+    s:SetHeight(StoryH())
+    -- the grip: drag the strip's top edge up for more story, down for more chain
+    local grip = CreateFrame("Button", nil, s)
+    grip:SetPoint("TOPLEFT", s, "TOPLEFT", 0, 4)
+    grip:SetPoint("TOPRIGHT", s, "TOPRIGHT", 0, 4)
+    grip:SetHeight(8)
+    grip:SetFrameLevel(s:GetFrameLevel() + 10)
+    grip.line = grip:CreateTexture(nil, "OVERLAY")
+    grip.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.5)
+    grip.line:SetSize(40, 2)
+    grip.line:SetPoint("CENTER", 0, -2)
+    grip:SetScript("OnEnter", function(self)
+        self.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        if _G.GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Drag up or down to resize the story", 1, 1, 1)
+            GameTooltip:Show()
+        end
+    end)
+    grip:SetScript("OnLeave", function(self)
+        self.line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.5)
+        if _G.GameTooltip then GameTooltip:Hide() end
+    end)
+    local function Most() return math.max(STORY_MIN, (pane:GetHeight() or AREA_H) - 140) end
+    function JW.SetStoryHeight(h)
+        h = math.floor(math.max(STORY_MIN, math.min(Most(), h)) + 0.5)
+        J.Window().storyH = h
+        s:SetHeight(h)
+        Fit()
+    end
+    grip:SetScript("OnMouseDown", function(self)
+        local _, y = GetCursorPosition()
+        self.from, self.h0 = y / (s:GetEffectiveScale() or 1), s:GetHeight() or StoryH()
+        self:SetScript("OnUpdate", function(g)
+            local _, y2 = GetCursorPosition()
+            JW.SetStoryHeight(g.h0 + (y2 / (s:GetEffectiveScale() or 1) - g.from))
+        end)
+    end)
+    grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    s.grip = grip
     Round(s, BTN, BRONZE)
     s.icon = J.NewIcon(s, 18)
     s.icon:SetPoint("TOPLEFT", 10, -9)

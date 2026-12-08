@@ -1,4 +1,4 @@
--- SKQuests settings tab: Map marks.
+-- SKQuests settings tab: Map marks (the tracked chain's next stops).
 
 local ADDON, ns = ...
 
@@ -11,63 +11,50 @@ local function Build(panel)
     local L, R2, CW = 24, 400, 330
 
     W.Header(panel, "Map marks", L, -8, 680)
-    W.Note(panel, "On the world map and the minimap, from the QuestieDB addon. Hover a mark for who it is and "
-        .. "which quests.", L, -32, 700)
+    W.Note(panel, "Only the quest chain you track (the Track button on a chain in the journal): its next five stops "
+        .. "on the world map and the minimap, each with its step number, the next one pulsing. Everything else is "
+        .. "left to the game's own quest markers.", L, -32, 700)
     local status = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    status:SetPoint("TOPLEFT", panel, "TOPLEFT", L, -52)
+    status:SetPoint("TOPLEFT", panel, "TOPLEFT", L, -66)
     status:SetWidth(700); status:SetJustifyH("LEFT")
 
-    local function Kind(key, label, tip, x, y, icon)
-        local c = panel:Add(W.Check(panel, label,
-            function() return M()[key] ~= false end,
-            function(v) M()[key] = v and true or false; R() end, CW), x + 26, y)
-        c.tooltip = tip
+    -- what each bee means
+    local function Key(icon, text, y)
         local t = panel:CreateTexture(nil, "ARTWORK")
         t:SetTexture(ns.MEDIA .. icon); t:SetSize(22, 22)
-        t:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y + 1)
-        return c
+        t:SetPoint("TOPLEFT", panel, "TOPLEFT", L, y + 3)
+        local f = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        f:SetPoint("LEFT", t, "RIGHT", 8, 0)
+        f:SetText(text)
     end
-    Kind("givers", "Quests to pick up", "The bee with a book: someone with a quest you can take now (level, race, class "
-        .. "and the quests before it all met).", L, -80, "MarkObjective")
-    Kind("handins", "Quests to hand in", "The green bee with a tick: where to hand in a quest you have finished.",
-        L, -106, "MarkHandIn")
-    Kind("objectives", "Your quests' targets", "The bee: where the creatures, objects and item drops your unfinished "
-        .. "quests need are. Spawns close together share one mark.", L, -132, "MarkGiver")
+    Key("MarkObjective", "The chain's first giver", -92)
+    Key("MarkGiver", "A later step to pick up, or a step's targets", -118)
+    Key("MarkHandIn", "Where to hand a step in", -144)
 
     local all = panel:Add(W.Check(panel, "Show the marks",
         function() return M().shown ~= false end,
-        function(v) M().shown = v and true or false; R() end, CW), R2, -132)
-    all.tooltip = "Every mark on or off at once. Shift-left-click the minimap button does the same."
+        function(v) M().shown = v and true or false; R() end, CW), R2, -92)
+    all.tooltip = "The tracked chain's marks on or off. Shift-left-click the minimap button does the same."
     local mini = panel:Add(W.Check(panel, "On the minimap too",
         function() return M().minimap ~= false end,
-        function(v) M().minimap = v and true or false; R() end, CW), R2, -80)
-    mini.tooltip = "The same marks for the zone you are in, on the minimap."
-    local grey = panel:Add(W.Check(panel, "Leave out grey quests",
-        function() return M().hideGrey ~= false end,
-        function(v) M().hideGrey = v and true or false; R() end, CW), R2, -106)
-    grey.tooltip = "No bee for quests 6 or more levels below you (grey: little experience left in them)."
+        function(v) M().minimap = v and true or false; R() end, CW), R2, -118)
+    mini.tooltip = "The same marks on the minimap, for the zone you are in."
 
-    W.Header(panel, "Look", L, -176, 680)
+    W.Header(panel, "Look", L, -184, 680)
     panel:Add(W.Slider(panel, "Size on the world map", 12, 40, 1,
         function() return M().size or 24 end,
-        function(v) M().size = v; R() end, W.px, CW), L, -202)
+        function(v) M().size = v; R() end, W.px, CW), L, -210)
     panel:Add(W.Slider(panel, "Size on the minimap", 10, 30, 1,
         function() return M().miniSize or 15 end,
-        function(v) M().miniSize = v; R() end, W.px, CW), R2, -202)
+        function(v) M().miniSize = v; R() end, W.px, CW), R2, -210)
     panel:Add(W.Slider(panel, "Smoke darkness", 0, 1, 0.05,
         function() return M().smoke or 0.6 end,
-        function(v) M().smoke = v; R() end, W.percent, CW), L, -256).tooltip =
+        function(v) M().smoke = v; R() end, W.percent, CW), L, -264).tooltip =
         "The soft dark patch behind each mark, so it reads on any map. 0% leaves none."
-
-    local grp = panel:Add(W.Slider(panel, "Group targets this close", 0, 0.2, 0.01,
-        function() return M().group or 0.05 end,
-        function(v) M().group = v; R() end, function(v) return v <= 0 and "every spawn" or ("%.0f%% of the map"):format(v * 100) end, CW), R2, -256)
-    grp.tooltip = "A target's spawn points closer together than this (part of the map's width) become one mark in the "
-        .. "middle of them. Higher: fewer marks. 0 shows every spawn point."
 
     panel:Add(W.Button(panel, "Debug to chat", 120, function()
         ns.Report("debug marks", function(out) ns.Marks.Debug(out) end)
-    end), L, -310)
+    end), L, -318)
 
     panel.OnSync = function()
         local D = ns.QuestData
@@ -76,7 +63,9 @@ local function Build(panel)
         elseif not D.Ready() then
             status:SetText("|cffffd100Reading QuestieDB...|r")
         else
-            status:SetText("|cff55ff55QuestieDB found.|r")
+            local c = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
+            status:SetText(c and ("|cff55ff55Tracking:|r " .. c.name)
+                or "|cffffd100No chain tracked.|r Open the journal, pick a chain and press Track.")
         end
     end
 end

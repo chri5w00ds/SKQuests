@@ -7,10 +7,11 @@
   themselves. Without QuestieDB the tracker still works; the map marks say
   what is missing.
 
-  Answers three questions for the map marks:
-    Givers(uiMap)      who on this map has a quest you can pick up now
-    HandIns(uiMap)     who on this map takes a quest you have finished
-    Objectives(uiMap)  where on this map your unfinished quests' targets are
+  For the journal and the tracked chain's marks:
+    Available(id)       can you take this quest now (and if not, why)
+    Starter / Finisher  who gives a quest and who takes it in, and where
+    QuestTargets(id)    where a quest's creatures, objects and item drops are
+    ZoneIds, ZoneName   every quest by zone, and the zones' names
 
   Every place is { x, y } from 0 to 1 on the game map (uiMap) it is on.
 ---------------------------------------------------------------------------]]
@@ -218,35 +219,16 @@ function D.ObjectName(id) return ODB and ODB.name(id) or "?" end
 -- by what you can take each time the map is drawn
 ----------------------------------------------------------------------
 
--- byMap[uiMap] = { { x, y, kind = "npc" | "object", id = ..., quests = { ... } }, ... }
-local byMap = {}
 local byZone = {}             -- QuestieDB's zone (AreaID, or a negative quest sort) -> its quest ids
 local building = false
-
-local function AddStarter(kind, reader, sid, qid, seen)
-    for map, pts in pairs(Places(reader, sid)) do
-        byMap[map] = byMap[map] or {}
-        for _, p in ipairs(pts) do
-            local key = kind .. sid .. ":" .. map .. ":" .. p[1] .. ":" .. p[2]
-            local e = seen[key]
-            if not e then
-                e = { x = p[1], y = p[2], kind = kind, id = sid, quests = {} }
-                seen[key] = e
-                local t = byMap[map]; t[#t + 1] = e
-            end
-            e.quests[#e.quests + 1] = qid
-        end
-    end
-end
 
 -- the whole index, a few hundred quests a frame so the game never stalls
 function D.Build(done)
     if state.built or building then return end
     if not Connect() then if done then done(false) end return end
     building = true
-    state.why = "indexing quest givers"
+    state.why = "indexing quests"
     local ids = QDB.GetAllIds() or {}
-    local seen = {}
     local i, n = 1, #ids
     local function Step()
         local stop = math.min(n, i + 299)
@@ -261,11 +243,6 @@ function D.Build(done)
                 byZone[z] = byZone[z] or {}
                 local t = byZone[z]; t[#t + 1] = qid
             end
-            local sb = QDB.startedBy(qid)
-            if type(sb) == "table" then
-                for _, npc in ipairs(sb[1] or {}) do AddStarter("npc", NDB, npc, qid, seen) end
-                for _, obj in ipairs(sb[2] or {}) do AddStarter("object", ODB, obj, qid, seen) end
-            end
         end
         i = stop + 1
         if i <= n then
@@ -278,61 +255,6 @@ function D.Build(done)
         end
     end
     Step()
-end
-
--- the givers on a map with at least one quest you can take now (and which)
-function D.Givers(map, filter)
-    ReadMe()
-    local out = {}
-    for _, e in ipairs(byMap[map] or {}) do
-        local list
-        for _, qid in ipairs(e.quests) do
-            if D.Available(qid) and (not filter or filter(qid)) then
-                list = list or {}
-                list[#list + 1] = qid
-            end
-        end
-        if list then out[#out + 1] = { x = e.x, y = e.y, kind = e.kind, id = e.id, quests = list } end
-    end
-    return out
-end
-
-----------------------------------------------------------------------
--- Your log: hand-ins for what is finished, targets for what is not
-----------------------------------------------------------------------
-
-local function LogQuests()
-    Q = _G.C_QuestLog
-    local out = {}
-    if not (Q and Q.GetNumQuestLogEntries and Q.GetInfo) then return out end
-    local n = Ask(Q.GetNumQuestLogEntries) or 0
-    for i = 1, n do
-        local info = Ask(Q.GetInfo, i)
-        if type(info) == "table" and not info.isHeader and Plain(info.questID) then
-            local id = Plain(info.questID)
-            local complete = (Q.IsComplete and Ask(Q.IsComplete, id) == true) or Plain(info.isComplete) == 1
-            out[#out + 1] = { id = id, complete = complete }
-        end
-    end
-    return out
-end
-
-function D.HandIns(map)
-    local out = {}
-    if not Connect() then return out end
-    for _, q in ipairs(LogQuests()) do
-        if q.complete then
-            local fb = QDB.finishedBy(q.id) or {}
-            for _, pair in ipairs({ { "npc", NDB, fb[1] }, { "object", ODB, fb[2] } }) do
-                for _, sid in ipairs(pair[3] or {}) do
-                    for _, p in ipairs(Places(pair[2], sid)[map] or {}) do
-                        out[#out + 1] = { x = p[1], y = p[2], kind = pair[1], id = sid, quests = { q.id } }
-                    end
-                end
-            end
-        end
-    end
-    return out
 end
 
 -- where an unfinished quest's targets are: the creatures to kill, the objects to use, and whoever
@@ -360,25 +282,26 @@ local function Groups(pts, near)
 end
 D.Groups = Groups
 
-function D.Objectives(map, near)
+-- where a quest's targets are, on every map: { { map, x, y, kind, id, what, count } } (spawns
+-- closer than `near` grouped into one spot in their middle)
+function D.QuestTargets(qid, near)
     local out = {}
     if not Connect() then return out end
-    for _, q in ipairs(LogQuests()) do
-        if not q.complete then
-            local obj = QDB.objectives(q.id) or {}
-            local targets = {}
-            for _, o in ipairs(obj[1] or {}) do targets[#targets + 1] = { "npc", NDB, o[1], o[2] } end
-            for _, o in ipairs(obj[2] or {}) do targets[#targets + 1] = { "object", ODB, o[1], o[2] } end
-            for _, o in ipairs(obj[3] or {}) do
-                local item = o[1]
-                local what = IDB and IDB.name and IDB.name(item) or o[2]
-                for _, npc in ipairs(IDB and IDB.npcDrops(item) or {}) do targets[#targets + 1] = { "npc", NDB, npc, what } end
-                for _, ob in ipairs(IDB and IDB.objectDrops(item) or {}) do targets[#targets + 1] = { "object", ODB, ob, what } end
-            end
-            for _, t in ipairs(targets) do
-                for _, p in ipairs(Groups(Places(t[2], t[3])[map] or {}, near)) do
-                    out[#out + 1] = { x = p[1], y = p[2], kind = t[1], id = t[3], quests = { q.id }, what = t[4], count = p[3] }
-                end
+    local obj = QDB.objectives(qid) or {}
+    local targets = {}
+    for _, o in ipairs(obj[1] or {}) do targets[#targets + 1] = { "npc", NDB, o[1], o[2] } end
+    for _, o in ipairs(obj[2] or {}) do targets[#targets + 1] = { "object", ODB, o[1], o[2] } end
+    for _, o in ipairs(obj[3] or {}) do
+        local item = o[1]
+        local what = IDB and IDB.name and IDB.name(item) or o[2]
+        for _, npc in ipairs(IDB and IDB.npcDrops(item) or {}) do targets[#targets + 1] = { "npc", NDB, npc, what } end
+        for _, ob in ipairs(IDB and IDB.objectDrops(item) or {}) do targets[#targets + 1] = { "object", ODB, ob, what } end
+    end
+    for _, t in ipairs(targets) do
+        for map, pts in pairs(Places(t[2], t[3])) do
+            for _, p in ipairs(Groups(pts, near)) do
+                out[#out + 1] = { map = map, x = p[1], y = p[2], kind = t[1], id = t[3], quests = { qid },
+                    what = t[4], count = p[3] }
             end
         end
     end

@@ -644,6 +644,70 @@ end
 J.Shape, J.NewIcon, J.Depth, J.Keep = Shape, NewIcon, Depth, Keep
 
 ----------------------------------------------------------------------
+-- The tracked chain: one at a time (the Track button on a chain's flowchart), its next stops on
+-- the map and minimap. A stop is one place to go: pick a step up, do its objectives, hand it in.
+----------------------------------------------------------------------
+
+local MAX_STOPS = 5
+local NEAR = 0.05              -- a target's spawns this close (of the map's width) are one spot
+
+-- the tracked chain (kept as its first step), or nil
+function J.Tracked()
+    local id = cdb and cdb.tracked
+    if not id or not idx.built then return nil end
+    return Chain(id)
+end
+function J.IsTracked(c)
+    return c and cdb and cdb.tracked == c.steps[1] or false
+end
+function J.Track(c)
+    if not cdb then return end
+    cdb.tracked = c and c.steps[1] or nil
+    if ns.Marks and ns.Marks.Refresh then ns.Marks.Refresh() end
+end
+
+-- the biggest spot of a quest's targets (on the map of the stop before it, when it has one there)
+local function BestSpot(q, map)
+    local best
+    for _, t in ipairs(D.QuestTargets(q, NEAR)) do
+        local here = map and t.map == map
+        if not best or (here and best.map ~= map) or ((here or best.map ~= map) and (t.count or 1) > (best.count or 1)) then
+            best = t
+        end
+    end
+    return best
+end
+
+-- the next stops: { { kind = "start" | "pick" | "objective" | "hand", step, quest, map, x, y, id, who, what, count } }
+-- ("start" is picking up the chain's first quest)
+function J.Stops(max)
+    max = max or MAX_STOPS
+    local c = J.Tracked()
+    local out = {}
+    if not c then return out end
+    local last
+    local function Add(kind, step, q, at, extra)
+        if #out >= max or not (at and at.map and at.x) then return end
+        local s = { kind = kind, step = step, quest = q, map = at.map, x = at.x, y = at.y, id = at.id,
+            who = at.kind, what = at.what, count = at.count, quests = { q } }
+        out[#out + 1] = s
+        last = at.map
+    end
+    for i, q in ipairs(c.steps) do
+        if #out >= max then break end
+        if not Finished(q) then
+            local st = Status(q)
+            local inLog = st == "active" or st == "ready"
+            if not inLog then Add(i == 1 and "start" or "pick", i, q, D.Starter(q, last)) end
+            if st ~= "ready" then Add("objective", i, q, BestSpot(q, last)) end
+            Add("hand", i, q, D.Finisher(q, last))
+        end
+    end
+    return out
+end
+
+
+----------------------------------------------------------------------
 -- Show on map: the world map opened on the giver's map, the giver marked there
 ----------------------------------------------------------------------
 
@@ -697,6 +761,16 @@ local function Soon()
         pending = false
         Sweep()
         J.ForgetProgress()
+        -- the tracked chain finished: stop tracking it
+        local c = J.Tracked()
+        if c then
+            local left = false
+            for _, q in ipairs(c.steps) do if not Finished(q) then left = true; break end end
+            if not left then
+                J.Track(nil)
+                ns.Print(("chain finished: %s. No chain is tracked now."):format(c.name))
+            end
+        end
         if ns.JournalWindow then ns.JournalWindow.Refresh() end
     end)
 end

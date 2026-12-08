@@ -165,6 +165,7 @@ local LOCK2 = "Interface\\PetBattles\\PetBattle-LockIcon"
 local BANG = "Interface\\GossipFrame\\AvailableQuestIcon"
 local HANDIN = "Interface\\GossipFrame\\ActiveQuestIcon"
 local TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local CROSS = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 
 local function IsComplete(q)
     local Q = _G.C_QuestLog
@@ -172,7 +173,51 @@ local function IsComplete(q)
     return false
 end
 
--- "done" | "ready" | "active" | "next" | "locked", and the words for it
+-- a quest you can never do any more, and why (false if you still can): the other side of a choice
+-- taken, a level it no longer allows, no one who gives it, or a quest it needs that is itself gone.
+-- These count as finished, so a choice or an optional quest never keeps a chain or a zone from done.
+local gone = {}
+local function List_(v) return type(v) == "table" and v or {} end
+local function Gone(q)
+    if gone[q] ~= nil then return gone[q] end
+    if D.Done(q) or D.InLog(q) then gone[q] = false; return false end
+    gone[q] = false                                   -- (a loop in the links stops here)
+    local why
+    for _, x in ipairs(List_(D.Field("exclusiveTo", q))) do
+        if D.Done(x) or D.InLog(x) then why = "You chose another quest: " .. D.Name(x); break end
+    end
+    if not why then
+        local maxLv = D.Field("requiredMaxLevel", q)
+        local lv = UnitLevel and Plain(UnitLevel("player"))
+        if type(maxLv) == "number" and maxLv > 0 and lv and lv > maxLv then why = "Too high a level for it now" end
+    end
+    if not why then
+        local sb = D.Field("startedBy", q)
+        local any = false
+        if type(sb) == "table" then
+            for k = 1, 3 do if type(sb[k]) == "table" and sb[k][1] then any = true end end
+        end
+        if not any then why = "No one gives this quest" end
+    end
+    if not why then
+        for _, p in ipairs(List_(D.Field("preQuestGroup", q))) do
+            if not D.Done(p) and Gone(p) then why = "Needs " .. D.Name(p) .. ", which you can no longer do"; break end
+        end
+    end
+    if not why then
+        local one = List_(D.Field("preQuestSingle", q))
+        if #one > 0 then
+            local open = false
+            for _, p in ipairs(one) do if D.Done(p) or not Gone(p) then open = true; break end end
+            if not open then why = "Needs a quest you can no longer do" end
+        end
+    end
+    gone[q] = why or false
+    return gone[q]
+end
+J.Gone = Gone
+
+-- "done" | "ready" | "active" | "next" | "locked" | "skipped" | "gone", and the words for it
 local function Status(q)
     if D.Done(q) then
         local e = cdb and cdb.log[q]
@@ -184,6 +229,8 @@ local function Status(q)
     end
     local ok, why = D.Available(q)
     if why == "went on without it" then return "skipped", "Skipped: you went on without it" end
+    local g = Gone(q)
+    if g then return "gone", g end
     -- a quest a chain leads to (and nothing else says what it needs): after the step before it
     if ok and idx.led and idx.led[q] then
         local before
@@ -213,6 +260,12 @@ local function Shape(h, st)
     h.state = st
     if st == "active" then
         for _, d in ipairs(h.dots) do d:Show() end
+        return
+    end
+    if st == "gone" and W.Exists(CROSS) then
+        h.tex:SetTexture(CROSS)
+        h.tex:SetDesaturated(true)
+        h.tex:Show()
         return
     end
     if st == "skipped" then
@@ -412,9 +465,7 @@ local function Finished(q)
     if D.Done(q) then return true end
     local _, why = D.Available(q)
     if why == "went on without it" then return true end
-    local ex = D.Field("exclusiveTo", q)
-    for _, x in ipairs(type(ex) == "table" and ex or {}) do if D.Done(x) then return true end end
-    return false
+    return Gone(q) and true or false
 end
 J.Finished = Finished
 
@@ -544,7 +595,7 @@ function J.ZoneProgress(z)
     zoneDone[z] = { d, n }
     return d, n
 end
-function J.ForgetProgress() wipe(zoneDone) end
+function J.ForgetProgress() wipe(zoneDone); wipe(gone) end
 
 -- your class's quests: the class quest sort, and any quest only your class can take
 function J.ClassQuests() return idx.classQ or {} end

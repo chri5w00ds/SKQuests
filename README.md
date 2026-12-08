@@ -32,7 +32,7 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
      Coming up (in the order they open) - then its single quests and its finished chains (greyed).
      Each chain stays whole, its steps in story order.
    - Pick a chain for its flowchart: a box for each step, branches side by side, each marked by
-     shape - a tick (done, with the day, on pastel green), ">>" (a lead-in you went past), "?" (ready to hand in), dots (in your log), "!" (you can
+     shape - a tick (done, with the day, on pastel green), ">>" (a lead-in you went past), a grey cross (can't be done any more: a choice not taken, past its level, no giver), "?" (ready to hand in), dots (in your log), "!" (you can
      take it now) or a padlock (not yet, and why).
    - Pick a step for its story, who gives it and "Show on map" (the world map on that giver, their
      mark bigger, on top and pulsing five times until you close the map) along the bottom of the pane. Stories are kept
@@ -65,6 +65,7 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.8.4: Quests you can never do any more count as finished, so they never keep a chain or a zone from done (green): the other side of a choice you made, a quest your level is now past, a quest no one gives, and anything that needs one of these. They show a grey cross and say why.
 0.8.3: A zone's chains in a leveller's order, each chain kept whole: Ready now (next step to take or hand in, grouped by quest hub, the hub nearest you first), In progress, Coming up (in the order they open), then single quests and finished chains.
 0.8.2: A lead-in (breadcrumb) quest you went past - its follow-up already taken or done - shows as skipped (">>") in the journal, counts as finished, and gets no map mark (the game no longer offers it). Done steps in a chain's flowchart are filled in SKTools' pastel health green.
 0.8.1: Rolled back 0.8.0's zone detail (and `/skq journal mask`). The continent maps are drawn as the game's world map draws them (smooth scaling, not snapped to pixels), so zooming in looks softer rather than blocky.

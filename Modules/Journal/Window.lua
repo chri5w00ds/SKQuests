@@ -761,7 +761,7 @@ local function StateColours(st, picked)
         return picked and { PASTEL[1] * 1.2, PASTEL[2] * 1.2, PASTEL[3] * 1.2, 1 } or PASTEL,
             { 0.55, 0.85, 0.55, 1 }
     end
-    if st == "skipped" then return fill, { GREEN[1] * 0.6, GREEN[2] * 0.6, GREEN[3] * 0.6, 1 } end
+    if st == "skipped" or st == "gone" then return fill, { GREEN[1] * 0.6, GREEN[2] * 0.6, GREEN[3] * 0.6, 1 } end
     return fill, { GREY[1], GREY[2], GREY[3], 1 }
 end
 
@@ -865,7 +865,7 @@ local function PaintFlow(chain)
             b.text:SetText(J.LevelText(q))
             local cr, cg, cb = J.LevelColor(q)
             if st == "done" then b.text:SetTextColor(1, 1, 1)
-            elseif st == "skipped" then b.text:SetTextColor(0.6, 0.6, 0.6)
+            elseif st == "skipped" or st == "gone" then b.text:SetTextColor(0.6, 0.6, 0.6)
             elseif st == "locked" then b.text:SetTextColor(0.75, 0.72, 0.65)
             else b.text:SetTextColor(cr, cg, cb) end
             b.fill, b.edge = StateColours(st, view.step == q)
@@ -910,7 +910,7 @@ local function PaintStory()
     s.title:SetTextColor(J.LevelColor(q))
     s.state:SetText(words)
     if st == "done" then s.state:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
-    elseif st == "locked" or st == "skipped" then s.state:SetTextColor(0.6, 0.6, 0.6)
+    elseif st == "locked" or st == "skipped" or st == "gone" then s.state:SetTextColor(0.6, 0.6, 0.6)
     else s.state:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end
     local st_ = D.Starter(q, view.zone and D.MapOfZone(view.zone))
     s.starter = st_

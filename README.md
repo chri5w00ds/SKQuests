@@ -24,13 +24,15 @@ A quest guide and journal for WoW Forever, by Scotskoogen-Chris. It's built in s
 3. **Journal** (needs QuestieDB; left-click the minimap button or `/skq journal`): a guide and a
    diary. Kalimdor and the Eastern Kingdoms side by side, drawn from the game's own world map:
    scroll to zoom, drag to move, click a zone itself (lit gold under the mouse). The zone names show,
-   all together, once you have zoomed in far enough for every zone to hold its name; a zone with every quest for you done is lit green.
+   all together, after a few steps of zooming in; a zone with every quest for you done is lit green.
    Each dungeon and raid is a round badge at its door (a key for a dungeon, a skull for a raid). It
    opens on the zone you are in.
    - Pick a zone or badge and a pane slides in over the other continent: the zone's quest chains as
-     rounded buttons ("3/5" done), its single quests, and its finished chains (greyed).
+     rounded buttons ("3/5" done) - Ready now (grouped by quest hub, the nearest first), In progress,
+     Coming up (in the order they open) - then its single quests and its finished chains (greyed).
+     Each chain stays whole, its steps in story order.
    - Pick a chain for its flowchart: a box for each step, branches side by side, each marked by
-     shape - a tick (done, with the day), "?" (ready to hand in), dots (in your log), "!" (you can
+     shape - a tick (done, with the day, on pastel green), ">>" (a lead-in you went past), "?" (ready to hand in), dots (in your log), "!" (you can
      take it now) or a padlock (not yet, and why).
    - Pick a step for its story, who gives it and "Show on map" (the world map on that giver, their
      mark bigger, on top and pulsing five times until you close the map) along the bottom of the pane. Stories are kept
@@ -63,6 +65,12 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.8.3: A zone's chains in a leveller's order, each chain kept whole: Ready now (next step to take or hand in, grouped by quest hub, the hub nearest you first), In progress, Coming up (in the order they open), then single quests and finished chains.
+0.8.2: A lead-in (breadcrumb) quest you went past - its follow-up already taken or done - shows as skipped (">>") in the journal, counts as finished, and gets no map mark (the game no longer offers it). Done steps in a chain's flowchart are filled in SKTools' pastel health green.
+0.8.1: Rolled back 0.8.0's zone detail (and `/skq journal mask`). The continent maps are drawn as the game's world map draws them (smooth scaling, not snapped to pixels), so zooming in looks softer rather than blocky.
+0.8.0: Journal map: zoomed in, the zone open in the pane is drawn from its own map (several times the detail of the continent picture), cut to the zone's outline. `/skq journal mask` draws it without the cut, should the outline ever come out wrong.
+0.7.6: Journal map: the zone names show after half as many zoom steps as before (still all together; a few run past their zone's edges), nudged up or down so no two overlap; the zoom goes up to 5 times again. Class and Professions close their pane when clicked again.
+0.7.5: Journal: opening it no longer zooms the map; only Here (or the mouse wheel) does.
 0.7.4: Journal: Here (and opening the journal) zooms the map in on the zone you are in; the continent names under the maps are gone (the map art names them).
 0.7.3: Journal map: the zone names show all together, once you have zoomed in far enough for every zone to hold its name (never only some of them). Zooming in stops on that point on the way, and goes far enough for it.
 0.7.2: The journal's title says SKQuests; its panes are in the window's navy.

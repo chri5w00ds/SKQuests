@@ -5,7 +5,7 @@
   world map. Scroll to zoom, drag to move. The zones themselves are what
   you click (lit gold under the mouse); a zone with every quest for you
   done is lit green. The names show, all together, once you have zoomed in
-  far enough for every zone to hold its name. Dungeons and raids are round badges where their doors are (a
+  half as far as every zone would need to hold its name inside its edges. Dungeons and raids are round badges where their doors are (a
   key for a dungeon, a skull for a raid).
 
   Pick a zone (or a continent) and a pane slides in from the far edge over
@@ -48,6 +48,7 @@ local PANE = { W.NAVY[1], W.NAVY[2], W.NAVY[3], 1 }
 local BTN = { W.NAVY_DEEP[1], W.NAVY_DEEP[2], W.NAVY_DEEP[3], 1 }
 local BRONZE = { 0.45, 0.37, 0.20 }
 local GREEN = { 0.25, 0.75, 0.25 }
+local PASTEL = { 0.25, 0.62, 0.30, 1 }      -- SKTools' pastel health green: a done step's box
 local GREY = { 0.35, 0.35, 0.35 }
 
 local function Plain(v) if v == nil or (issecretvalue and issecretvalue(v)) then return nil end return v end
@@ -275,24 +276,56 @@ local function NamesAt(h)
     return most
 end
 
+-- the zoom the names show from: half the wheel steps of where every name would fit inside its zone
+-- (a few run past their zone's edges there; zooming in, by 1.25 a step, halves the steps at the root)
+local function ShowAt(h)
+    h.namesAt = h.namesAt or NamesAt(h)
+    return math.sqrt(math.max(1, h.namesAt))
+end
+
 local function Layout(h)
     Clamp(h)
     local z = h.zoom
     h.canvas:SetScale(z)
     h.canvas:ClearAllPoints()
     h.canvas:SetPoint("TOPLEFT", h.frame, "TOPLEFT", h.ox / z, -h.oy / z)
-    h.namesAt = h.namesAt or NamesAt(h)
-    local show = z >= h.namesAt - 1e-6
+    local show = z >= ShowAt(h) - 1e-6
+    -- each name at its zone, then nudged up or down until no two overlap
+    local labels = {}
     for _, zn in ipairs(h.zones) do
         local fs = zn.fs
         if fs and not zn.listed then
             fs:SetShown(show)
             if show then
                 local p = zn.inside or { zn.x, zn.y }
-                fs:ClearAllPoints()
-                fs:SetPoint("CENTER", h.frame, "TOPLEFT", h.ox + p[1] * h.cw * z, -(h.oy + p[2] * h.ch * z))
+                local sw = fs:GetStringWidth() or 0
+                if sw <= 0 then sw = #(zn.name or "") * 7 end
+                labels[#labels + 1] = { fs = fs, x = h.ox + p[1] * h.cw * z, y = h.oy + p[2] * h.ch * z, w = sw + 4 }
             end
         end
+    end
+    local LH = 14
+    for _ = 1, 12 do
+        local moved = false
+        table.sort(labels, function(a, b) return a.y < b.y end)
+        for i = 1, #labels do
+            local a = labels[i]
+            for j = i + 1, #labels do
+                local b = labels[j]
+                if b.y - a.y >= LH then break end
+                if math.abs(a.x - b.x) < (a.w + b.w) / 2 then
+                    -- apart by a line: half each way
+                    local push = (LH - (b.y - a.y)) / 2 + 0.5
+                    a.y, b.y = a.y - push, b.y + push
+                    moved = true
+                end
+            end
+        end
+        if not moved then break end
+    end
+    for _, l in ipairs(labels) do
+        l.fs:ClearAllPoints()
+        l.fs:SetPoint("CENTER", h.frame, "TOPLEFT", l.x, -l.y)
     end
     for _, p in ipairs(h.pins) do
         if p.nx then
@@ -300,6 +333,7 @@ local function Layout(h)
             p:SetPoint("CENTER", h.frame, "TOPLEFT", h.ox + p.nx * h.cw * z, -(h.oy + p.ny * h.ch * z))
         end
     end
+
 end
 JW.Layout = Layout
 
@@ -466,7 +500,10 @@ local function BuildHalf(cont, x0)
         local nx = math.ceil(LW / TW)
         for i, fid in ipairs(tiles) do
             local t = canvas:CreateTexture(nil, "BACKGROUND")
-            t:SetTexture(fid)
+            -- drawn as the world map draws its own: smooth scaling, not snapped to whole pixels
+            if not pcall(t.SetTexture, t, fid, nil, nil, "TRILINEAR") then t:SetTexture(fid) end
+            if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, false) end
+            if t.SetTexelSnappingBias then pcall(t.SetTexelSnappingBias, t, 0) end
             t:SetSize(TW * s, TH * s)
             t:SetPoint("TOPLEFT", canvas, "TOPLEFT", ((i - 1) % nx) * TW * s, -math.floor((i - 1) / nx) * TH * s)
         end
@@ -535,11 +572,11 @@ local function BuildHalf(cont, x0)
     f:SetScript("OnDragStop", function() h.drag = nil end)
     f:SetScript("OnMouseWheel", function(_, delta)
         local nx, ny, x, y = Cursor(h)
-        h.namesAt = h.namesAt or NamesAt(h)
-        local top = math.min(8, math.max(MAX_ZOOM, h.namesAt))
+        local top = MAX_ZOOM
         local z = math.max(1, math.min(top, h.zoom * (delta > 0 and 1.25 or 0.8)))
-        -- the last step in lands on the names' zoom when it passes it, so they always can show
-        if delta > 0 and h.zoom < h.namesAt and z > h.namesAt then z = math.min(top, h.namesAt) end
+        -- the step in that passes the names' zoom lands on it
+        local at = ShowAt(h)
+        if delta > 0 and h.zoom < at and z > at then z = math.min(top, at) end
         if z == h.zoom then return end
         h.zoom = z
         -- the spot under the mouse stays under it
@@ -573,8 +610,7 @@ local function ZoomTo(cont, z)
         end
     end
     if not cx then return end
-    h.namesAt = h.namesAt or NamesAt(h)
-    local top = math.min(8, math.max(MAX_ZOOM, h.namesAt))
+    local top = MAX_ZOOM
     local zoom = math.min(HALF / (w * h.cw), AREA_H / (hh * h.ch)) * 0.75
     zoom = math.max(1, math.min(top, zoom))
     h.zoom = zoom
@@ -585,7 +621,7 @@ JW.ZoomTo = ZoomTo
 
 local function PaintPins()
     for _, h in pairs(halves) do
-        for _, zn in ipairs(h.zones) do PaintZone(h, zn) end
+        for _, zn in ipairs(h.zones) do PaintZone(h, zn) end    
         for _, p in ipairs(h.pins) do PaintDoor(p) end
     end
 end
@@ -618,6 +654,7 @@ local function Slide(mode)
         from = p
         if cur == "left" then to = { -HALF, 0 } elseif cur == "right" then to = { AREA_W, 0 } else to = { 0, AREA_H } end
     end
+    pane.from = nil                 -- (the Class and Professions buttons set theirs after)
     if mode and cur == mode and pane:IsShown() then return end     -- already there
     pane.mode = mode
     pane:Show()
@@ -720,7 +757,11 @@ end
 local function StateColours(st, picked)
     local fill = picked and { 0.30, 0.24, 0.08, 0.97 } or BTN
     if st == "next" or st == "active" or st == "ready" then return fill, { GOLD[1], GOLD[2], GOLD[3], 1 } end
-    if st == "done" then return fill, { GREEN[1] * 0.6, GREEN[2] * 0.6, GREEN[3] * 0.6, 1 } end
+    if st == "done" then
+        return picked and { PASTEL[1] * 1.2, PASTEL[2] * 1.2, PASTEL[3] * 1.2, 1 } or PASTEL,
+            { 0.55, 0.85, 0.55, 1 }
+    end
+    if st == "skipped" then return fill, { GREEN[1] * 0.6, GREEN[2] * 0.6, GREEN[3] * 0.6, 1 } end
     return fill, { GREY[1], GREY[2], GREY[3], 1 }
 end
 
@@ -823,7 +864,8 @@ local function PaintFlow(chain)
             J.Shape(b.icon, st)
             b.text:SetText(J.LevelText(q))
             local cr, cg, cb = J.LevelColor(q)
-            if st == "done" then b.text:SetTextColor(0.6, 0.6, 0.6)
+            if st == "done" then b.text:SetTextColor(1, 1, 1)
+            elseif st == "skipped" then b.text:SetTextColor(0.6, 0.6, 0.6)
             elseif st == "locked" then b.text:SetTextColor(0.75, 0.72, 0.65)
             else b.text:SetTextColor(cr, cg, cb) end
             b.fill, b.edge = StateColours(st, view.step == q)
@@ -868,7 +910,7 @@ local function PaintStory()
     s.title:SetTextColor(J.LevelColor(q))
     s.state:SetText(words)
     if st == "done" then s.state:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
-    elseif st == "locked" then s.state:SetTextColor(0.6, 0.6, 0.6)
+    elseif st == "locked" or st == "skipped" then s.state:SetTextColor(0.6, 0.6, 0.6)
     else s.state:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end
     local st_ = D.Starter(q, view.zone and D.MapOfZone(view.zone))
     s.starter = st_
@@ -922,9 +964,19 @@ local function GroupItems(g, back)
         return { text = c.name, count = ("%d/%d"):format(c.done, #c.steps), state = st, grey = grey,
             onClick = function() JW.ShowChain(c, cur) end }
     end
-    if #g.open > 0 then
-        items[#items + 1] = { head = "Quest chains" }
-        for _, c in ipairs(g.open) do items[#items + 1] = Chain(c) end
+    -- open chains in a leveller's order: ready now (by hub, nearest first), in progress, coming up
+    local ready, going, coming = J.Order(g.open, cur and cur.zone and D.MapOfZone(cur.zone))
+    if #ready > 0 then
+        items[#items + 1] = { head = "Ready now" }
+        for _, c in ipairs(ready) do items[#items + 1] = Chain(c) end
+    end
+    if #going > 0 then
+        items[#items + 1] = { head = "In progress" }
+        for _, c in ipairs(going) do items[#items + 1] = Chain(c) end
+    end
+    if #coming > 0 then
+        items[#items + 1] = { head = "Coming up" }
+        for _, c in ipairs(coming) do items[#items + 1] = Chain(c) end
     end
     if #g.singles > 0 then
         local done = 0
@@ -1039,18 +1091,29 @@ function JW.Close()
     Slide(nil)
 end
 
+-- open from a top button: the same button again closes it (from anywhere inside it, too)
+local function Toggled(which)
+    if pane and pane:IsShown() and not anim.closing and pane.from == which then
+        JW.Close()
+        return true
+    end
+end
+
 function JW.OpenClass()
     if not Ready() then return end
+    if Toggled("class") then return end
     local _, _, classID = UnitClass("player")
     local name = Ask(UnitClass, "player") or "Class"
     view = { kind = "list", title = name .. " quests", sub = "Quests only your class can take" }
     view.items = function() return GroupItems(J.Group(J.ClassQuests())) end
     Slide("full")
+    pane.from = "class"
     Paint()
 end
 
 function JW.OpenProfessions()
     if not Ready() then return end
+    if Toggled("prof") then return end
     view = { kind = "list", title = "Profession quests", sub = "Pick a profession" }
     local me = view
     view.items = function()
@@ -1074,10 +1137,12 @@ function JW.OpenProfessions()
         return items
     end
     Slide("full")
+    pane.from = "prof"
     Paint()
 end
 
-function JW.OpenHere()
+-- zoom: zoom the map in on it too (the Here button); opening the journal does not zoom
+function JW.OpenHere(zoom)
     if not Ready() then return end
     local z = J.HereZone()
     if not z then
@@ -1085,7 +1150,7 @@ function JW.OpenHere()
         return
     end
     local cont = zoneSide[z] or (DOORS[z] and DOORS[z][1])
-    ZoomTo(cont, z)
+    if zoom then ZoomTo(cont, z) end
     JW.OpenZone(z, cont)
 end
 
@@ -1271,11 +1336,13 @@ local function Build()
     sl:SetPoint("RIGHT", sb, "LEFT", -10, 0)
     sl:SetText("Search")
     frame.searchBox = sb
-    local here = TopButton("Here", function() sb:SetText(""); JW.OpenHere() end, "The zone you are in.")
+    local here = TopButton("Here", function() sb:SetText(""); JW.OpenHere(true) end, "The zone you are in, zoomed in on.")
     here:SetPoint("TOPRIGHT", -PAD, -36)
-    local prof = TopButton("Professions", function() sb:SetText(""); JW.OpenProfessions() end, "Quests for each profession.")
+    local prof = TopButton("Professions", function() sb:SetText(""); JW.OpenProfessions() end,
+        "Quests for each profession. Click again to close.")
     prof:SetPoint("RIGHT", here, "LEFT", -6, 0)
-    local class = TopButton("Class", function() sb:SetText(""); JW.OpenClass() end, "Quests only your class can take.")
+    local class = TopButton("Class", function() sb:SetText(""); JW.OpenClass() end,
+        "Quests only your class can take. Click again to close.")
     class:SetPoint("RIGHT", prof, "LEFT", -6, 0)
     frame.here, frame.prof, frame.class = here, prof, class
 

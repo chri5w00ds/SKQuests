@@ -22,6 +22,7 @@ ns.QuestData = D
 
 local L                       -- LibQuestieDB, once loaded
 local QDB, NDB, ODB, IDB      -- its Quest, Npc, Object and Item readers
+local crumbTo = {}            -- a breadcrumb quest -> the quest it leads to (from QuestieDB's "breadcrumbs" lists)
 local areaToMap = {}          -- QuestieDB's zone numbers (AreaID) -> the game's map numbers (uiMap)
 local state = { why = "not started", quests = 0, built = false }
 
@@ -144,6 +145,15 @@ function D.Available(id)
     if not me.level then ReadMe() end
     if Done(id) then return false, "done" end
     if InLog(id) then return false, "in your log" end
+    -- a lead-in (breadcrumb) to a quest you have already taken or done: the game no longer offers it
+    for _, key in ipairs({ "nextQuestInChain", "breadcrumbForQuestId" }) do
+        local ok, nx = pcall(QDB[key] or function() end, id)
+        if ok and type(nx) == "number" and nx > 0 and (Done(nx) or InLog(nx)) then
+            return false, "went on without it"
+        end
+    end
+    local to = crumbTo[id]
+    if to and (Done(to) or InLog(to)) then return false, "went on without it" end
     local req = QDB.requiredLevel(id) or 0
     if req > me.level then return false, "needs level " .. req end
     local maxLv = QDB.requiredMaxLevel(id) or 0
@@ -242,6 +252,10 @@ function D.Build(done)
         local stop = math.min(n, i + 299)
         for k = i, stop do
             local qid = ids[k]
+            if QDB.breadcrumbs then
+                local okB, list = pcall(QDB.breadcrumbs, qid)
+                if okB and type(list) == "table" then for _, b in ipairs(list) do crumbTo[b] = qid end end
+            end
             local z = QDB.zoneOrSort(qid) or 0
             if z ~= 0 then
                 byZone[z] = byZone[z] or {}
@@ -482,6 +496,24 @@ function D.Starter(qid, prefer)
     return From("npc", NDB, sb[1], D.NpcName) or From("object", ODB, sb[2], D.ObjectName)
         or (sb[3] and sb[3][1] and { kind = "item", id = sb[3][1],
             name = IDB and IDB.name and IDB.name(sb[3][1]) or "an item" }) or nil
+end
+
+-- who takes a quest in, and where (as D.Starter)
+function D.Finisher(qid, prefer)
+    if not Connect() then return nil end
+    local fb = QDB.finishedBy(qid)
+    if type(fb) ~= "table" then return nil end
+    local function From(kind, reader, ids, name)
+        for _, sid in ipairs(ids or {}) do
+            local places = Places(reader, sid)
+            local map, pts = prefer, prefer and places[prefer]
+            if not pts then map, pts = next(places) end
+            local e = { kind = kind, id = sid, name = name(sid) }
+            if pts and pts[1] then e.map, e.x, e.y = map, pts[1][1], pts[1][2] end
+            return e
+        end
+    end
+    return From("npc", NDB, fb[1], D.NpcName) or From("object", ODB, fb[2], D.ObjectName)
 end
 
 function D.Debug(print)

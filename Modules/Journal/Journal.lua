@@ -183,6 +183,7 @@ local function Status(q)
         return "active", "In your quest log"
     end
     local ok, why = D.Available(q)
+    if why == "went on without it" then return "skipped", "Skipped: you went on without it" end
     -- a quest a chain leads to (and nothing else says what it needs): after the step before it
     if ok and idx.led and idx.led[q] then
         local before
@@ -214,6 +215,13 @@ local function Shape(h, st)
         for _, d in ipairs(h.dots) do d:Show() end
         return
     end
+    if st == "skipped" then
+        h.text:SetText(">>")
+        h.text:SetTextColor(0.6, 0.6, 0.6)
+        h.text:Show()
+        return
+    end
+    h.text:SetTextColor(1, 0.82, 0)
     local path = (st == "done" and TICK) or (st == "next" and BANG) or (st == "ready" and HANDIN)
         or (st == "locked" and (W.Exists(LOCK) and LOCK or W.Exists(LOCK2) and LOCK2)) or nil
     if path and W.Exists(path) then
@@ -402,6 +410,8 @@ end
 -- finished for the diary: done, or another quest taken in its place
 local function Finished(q)
     if D.Done(q) then return true end
+    local _, why = D.Available(q)
+    if why == "went on without it" then return true end
     local ex = D.Field("exclusiveTo", q)
     for _, x in ipairs(type(ex) == "table" and ex or {}) do if D.Done(x) then return true end end
     return false
@@ -442,6 +452,78 @@ function J.Group(ids)
         return ByLevel(a, b)
     end)
     return { open = open, finished = finished, singles = singles }
+end
+
+-- the open chains in a leveller's order, each kept whole (its steps stay in story order):
+--   ready     the next step can be taken ("!") or handed in ("?"): by quest hub (where that
+--             step's giver stands; chains whose givers stand close together side by side), the hub
+--             nearest you first, else the busiest; in a hub, by level
+--   going     the next step is in your log: by level
+--   coming    the next step is locked: in the order they open up (the level it needs, then level)
+local HUB = 0.06               -- givers this close (of the map's width) are one hub
+function J.Order(open, map)
+    local ready, going, coming = {}, {}, {}
+    for _, c in ipairs(open) do
+        local nxt
+        for _, s in ipairs(c.steps) do if not Finished(s) then nxt = s; break end end
+        c.nextStep = nxt
+        local st = nxt and Status(nxt) or "locked"
+        if st == "next" or st == "ready" then
+            local who = (st == "ready") and D.Finisher(nxt, map) or D.Starter(nxt, map)
+            c.spot = (who and who.map == map and who.x) and { who.x, who.y } or nil
+            ready[#ready + 1] = c
+        elseif st == "active" then
+            going[#going + 1] = c
+        else
+            coming[#coming + 1] = c
+        end
+    end
+    local function Lv(c) return D.Level(c.nextStep or c.steps[1]) end
+    -- the hubs
+    local hubs = {}
+    for _, c in ipairs(ready) do
+        local into
+        if c.spot then
+            for _, h in ipairs(hubs) do
+                if h.x and (h.x - c.spot[1]) ^ 2 + (h.y - c.spot[2]) ^ 2 <= HUB * HUB then into = h; break end
+            end
+        end
+        if not into then
+            into = { x = c.spot and c.spot[1], y = c.spot and c.spot[2], chains = {} }
+            hubs[#hubs + 1] = into
+        end
+        table.insert(into.chains, c)
+    end
+    local px, py
+    if map and C_Map and C_Map.GetPlayerMapPosition then
+        local pos = Ask(C_Map.GetPlayerMapPosition, map, "player")
+        if type(pos) == "table" and pos.GetXY then
+            local ok, x, y = pcall(pos.GetXY, pos)
+            if ok and type(x) == "number" and x > 0 then px, py = x, y end
+        end
+    end
+    table.sort(hubs, function(a, b)
+        if (a.x ~= nil) ~= (b.x ~= nil) then return a.x ~= nil end
+        if px and a.x and b.x then
+            local da, db_ = (a.x - px) ^ 2 + (a.y - py) ^ 2, (b.x - px) ^ 2 + (b.y - py) ^ 2
+            if da ~= db_ then return da < db_ end
+        end
+        if #a.chains ~= #b.chains then return #a.chains > #b.chains end
+        return Lv(a.chains[1]) < Lv(b.chains[1])
+    end)
+    local readyOut = {}
+    for _, h in ipairs(hubs) do
+        table.sort(h.chains, function(a, b) return Lv(a) < Lv(b) end)
+        for _, c in ipairs(h.chains) do readyOut[#readyOut + 1] = c end
+    end
+    table.sort(going, function(a, b) return Lv(a) < Lv(b) end)
+    table.sort(coming, function(a, b)
+        local ra = D.Field("requiredLevel", a.nextStep or a.steps[1]) or 0
+        local rb = D.Field("requiredLevel", b.nextStep or b.steps[1]) or 0
+        if ra ~= rb then return ra < rb end
+        return Lv(a) < Lv(b)
+    end)
+    return readyOut, going, coming
 end
 
 -- the quests for you in a zone (QuestieDB's zone number), and how many are finished

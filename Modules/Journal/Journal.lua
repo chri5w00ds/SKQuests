@@ -113,6 +113,11 @@ function J.BuildIndex(done)
         end
         idx.building, idx.built = false, true
         if done then done() end
+        -- the tracked chain is known now: the quest tracker's bees, and the map marks
+        if cdb and cdb.tracked then
+            if ns.QuestTracker and ns.QuestTracker.Refresh then ns.QuestTracker.Refresh() end
+            if ns.Marks and ns.Marks.Refresh then ns.Marks.Refresh() end
+        end
     end
     Step()
 end
@@ -665,6 +670,7 @@ function J.Track(c)
     if not cdb then return end
     cdb.tracked = c and c.steps[1] or nil
     if ns.Marks and ns.Marks.Refresh then ns.Marks.Refresh() end
+    if ns.QuestTracker and ns.QuestTracker.Refresh then ns.QuestTracker.Refresh() end   -- its bees
 end
 
 -- the biggest spot of a quest's targets (on the map of the stop before it, when it has one there)

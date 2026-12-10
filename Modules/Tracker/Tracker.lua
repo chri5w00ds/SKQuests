@@ -251,6 +251,10 @@ local DONE = { 0.55, 0.55, 0.55 }
 -- the cards: inside padding, where the text starts (after the marker), the marker's size, the gap between cards
 local PAD, INDENT, POI = 4, 34, 22
 local CARD_PAD, CARD_GAP = 6, 6
+-- a bee left of the card (outside it) on each quest of the chain tracked in the journal. The list
+-- scrolls, and a scrolling list cuts off anything outside it, so the bees live on their own layer
+-- over the panel (not in the list), each pinned to its card, hidden while its card is scrolled away
+local BEE = 16
 local CARD_EDGE = { 0.30, 0.26, 0.22, 0.70 }
 local CARD_FILL = { 0, 0, 0, 0.2 }             -- black at 20%: the ground showing through
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
@@ -326,6 +330,7 @@ fold.tex = fold:CreateTexture(nil, "ARTWORK"); fold.tex:SetAllPoints()
 fold.text = fold:CreateFontString(nil, "OVERLAY", "GameFontNormal"); fold.text:SetPoint("CENTER")
 
 -- the list, scrolling once taller than the panel may grow
+local PlaceBees               -- the chain's bees by their cards (below)
 local scroll = CreateFrame("ScrollFrame", nil, panel)
 scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
 scroll:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -2)
@@ -334,13 +339,30 @@ scroll:SetScript("OnMouseWheel", function(self, d)
     local range = self:GetVerticalScrollRange() or 0
     self:SetVerticalScroll(math.max(0, math.min(range, (self:GetVerticalScroll() or 0) - d * 40)))
     if PlaceItems then PlaceItems() end
+    if PlaceBees then PlaceBees() end
 end)
 local list = CreateFrame("Frame", nil, scroll)
+local beeLayer = CreateFrame("Frame", nil, panel)     -- the chain's bees: over the panel, never cut off
+beeLayer:SetAllPoints(panel)
 list:SetSize(1, 1)
 scroll:SetScrollChild(list)
 
 -- pools: region headers and quest blocks, reused from one redraw to the next
 local heads, blocks = {}, {}
+
+-- the chain's bees: shown by their cards, while each card is in the visible part of the list
+PlaceBees = function()
+    beeLayer:SetFrameLevel((panel:GetFrameLevel() or 0) + 5)
+    local top, bottom = scroll:GetTop(), scroll:GetBottom()
+    for _, b in ipairs(blocks) do
+        local want = b.wantBee and b:IsShown() and panel:IsShown() or false
+        if want and top and bottom then
+            local pt, pb = b.poi:GetTop(), b.poi:GetBottom()
+            want = (pt and pb and pt <= top + 1 and pb >= bottom - 1) and true or false
+        end
+        if b.bee then b.bee:SetShown(want) end
+    end
+end
 local Redraw
 
 -- a rounded box of quarter circles and strips (Media\\Circle), inset px inside its frame, in one colour
@@ -468,6 +490,11 @@ local function Block(i)
     b.poi = Marker(b)
     b.poi:SetSize(POI, POI)
     b.poi:SetPoint("TOPLEFT", CARD_PAD, -CARD_PAD)
+    b.bee = beeLayer:CreateTexture(nil, "ARTWORK")
+    b.bee:SetTexture(ns.MEDIA .. "MarkGiver")
+    b.bee:SetSize(BEE, BEE)
+    b.bee:SetPoint("RIGHT", b.poi, "LEFT", -(CARD_PAD + 3), 0)
+    b.bee:Hide()
     -- the green tick before a done line ("Ready for turn-in")
     b.check = b:CreateTexture(nil, "OVERLAY")
     b.check:SetTexture(CHECK)
@@ -772,6 +799,10 @@ Redraw = function()
     local y, nh, nb, quests = 0, 0, 0, 0
     superTracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and Ask(C_SuperTrack.GetSuperTrackedQuestID) or nil
     local groups = db.minimized and {} or Groups()
+    -- the quests of the chain tracked in the journal: a bee by each
+    local chain = {}
+    local tc = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
+    for _, q in ipairs(tc and tc.steps or {}) do chain[q] = true end
     local inner = w - 2 * PAD
     for _, g in ipairs(groups) do
         nh = nh + 1
@@ -788,7 +819,7 @@ Redraw = function()
             nb = nb + 1
             local b = Block(nb)
             b.questID, b.index = nil, nil
-            b.poi:Hide(); b.check:Hide(); if b.spoken then b.spoken:Hide() end
+            b.poi:Hide(); b.wantBee = nil; b.check:Hide(); if b.spoken then b.spoken:Hide() end
             b.timer:Hide(); b.expires = nil
             b.titleBtn:ClearAllPoints(); b.titleBtn:SetPoint("TOPLEFT", CARD_PAD + 2, -CARD_PAD); b.titleBtn:SetSize(inner - 2 * CARD_PAD, fs + 4)
             b.title:SetText(g.empty); b.title:SetTextColor(DONE[1], DONE[2], DONE[3]); Size(b.title, fs)
@@ -811,6 +842,7 @@ Redraw = function()
             -- marker: three dots in progress, a question mark once done, as the game's; the quest the map
             -- arrow points at is lit yellow, with a glow round it and a wider rim (told apart by shape too)
             b.poi:Show()
+            b.wantBee = chain[q.questID] == true
             local arrow = superTracked ~= nil and superTracked == q.questID
             local look = (arrow and not q.complete) and LOOK.arrow or (q.complete and LOOK.done or LOOK.progress)
             local m = b.poi
@@ -905,6 +937,7 @@ Redraw = function()
     if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
     state.quests, state.regions = quests, nh
     PlaceItems()                                      -- the item buttons follow (out of combat)
+    PlaceBees()
 end
 
 ----------------------------------------------------------------------
@@ -1283,6 +1316,21 @@ ns.QuestTracker = {
             print("  under the mouse: " .. (#t > 0 and table.concat(t, ", ") or "nothing"))
         end
         local spokenThere = type(_G.Spoken) == "table" and type(_G.VoiceOver) == "table" and _G.VoiceOver.QuestOverlayUI ~= nil
+        do
+            local tc = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
+            local bees = 0
+            local where = ""
+            for _, b in ipairs(blocks) do
+                if b:IsShown() and b.bee and b.bee:IsShown() then
+                    bees = bees + 1
+                    where = where .. (" [bee at %s, %s, visible %s; card left %s]"):format(tostring(b.bee:GetLeft() and math.floor(b.bee:GetLeft())),
+                        tostring(b.bee:GetTop() and math.floor(b.bee:GetTop())), tostring(b.bee:IsVisible()), tostring(b:GetLeft() and math.floor(b:GetLeft())))
+                end
+            end
+            local jdb = ns.Journal and ns.Journal.Settings and ns.Journal.Settings()
+            print(("  tracked chain: %s; bees shown: %d"):format(tc and (tc.name .. " (" .. #tc.steps .. " steps)")
+                or (jdb and jdb.tracked and "one is saved, the journal's chain list is not built yet" or "none"), bees) .. where)
+        end
         print(("  Spoken: %s; markers: %s; item buttons: %s%s"):format(spokenThere and "found" or "not found",
             "own", itemsWork and "ok" or "this client has no secure button",
             itemsPending and " (waiting for the fight to end)" or ""))

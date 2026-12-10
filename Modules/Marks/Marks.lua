@@ -341,7 +341,16 @@ ev:SetScript("OnEvent", function(_, event)
         db = root.marks
         -- index every quest giver in the background, then draw
         if D.Connected() then
-            D.Build(function() state.why = "ready"; Refresh() end)
+            D.Build(function()
+                state.why = "ready"
+                -- a chain tracked from an earlier session: the journal's chain index is built now, in
+                -- the background (not only when the journal opens), so the marks and the tracker's
+                -- bees know the chain; once built it refreshes both
+                local J = ns.Journal
+                local jdb = J and J.Settings and J.Settings()
+                if jdb and jdb.tracked and J.BuildIndex then J.BuildIndex() end
+                Refresh()
+            end)
             state.why = "indexing"
         else
             state.why = D.Why()

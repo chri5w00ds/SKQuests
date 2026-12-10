@@ -952,6 +952,9 @@ end
 local wantHidden = false
 local hiddenByUs = {}         -- [frame] = true: we hid it (so we show it again when ours goes off)
 local hookedShow = {}
+local hookedAlpha = {}
+local clearing = false     -- (our own SetAlpha(0) inside the hook below: not answered again)
+local watched = {}           -- the game's trackers, kept see-through every frame while ours is on
 local pendingBlizzard
 
 local function GameTrackers()
@@ -1038,11 +1041,24 @@ local function SetGameTracker(hide)
     if not wantHidden and next(unclicked) then
         if Fighting() then pendingBlizzard = true else Reclick() end
     end
-    for _, f in ipairs(GameTrackers()) do
+    watched = GameTrackers()
+    for _, f in ipairs(watched) do
         if not hookedShow[f] then
             hookedShow[f] = true
             -- whenever the game shows it again while ours is on: straight back out of sight
             f:HookScript("OnShow", function(self) if wantHidden then Apply(self) end end)
+        end
+        -- the game sets it visible again without showing it anew (seen when the world map opens):
+        -- straight back to see-through. A secure hook: it runs after the game's own call and leaves
+        -- the game's code untouched. Fading it in by animation calls no SetAlpha: the per-frame
+        -- check in the driver covers that.
+        if not hookedAlpha[f] and hooksecurefunc then
+            hookedAlpha[f] = true
+            pcall(hooksecurefunc, f, "SetAlpha", function(self, a)
+                if wantHidden and not clearing and type(a) == "number" and a > 0 then
+                    clearing = true; pcall(self.SetAlpha, self, 0); clearing = false
+                end
+            end)
         end
         Apply(f)
     end
@@ -1216,6 +1232,13 @@ local pending = false
 -- the items' range colour, a few times a second while any item button shows
 local rangeAcc, mouseAcc, timerAcc = 0, 0, 0
 driver:SetScript("OnUpdate", function(_, elapsed)
+    -- the game's tracker kept see-through while ours is on, whatever made it visible again
+    if wantHidden then
+        for _, f in ipairs(watched) do
+            local a = f:GetAlpha()
+            if type(a) == "number" and a > 0 then clearing = true; pcall(f.SetAlpha, f, 0); clearing = false end
+        end
+    end
     -- the pointer over the tracker: the quest under it lit in white (each card has its own background)
     if panel:IsShown() then
         local over = panel:IsMouseOver(4, -4, -4, 4) and true or false
@@ -1303,8 +1326,9 @@ ns.QuestTracker = {
     Debug = function(print)
         print(("quest tracker: %s; view %s; %d quests in %d groups; %s"):format(state.why, state.view, state.quests, state.regions, state.blizzard))
         print(("  layers: %s; the game's: %s; hover tooltip: %s (last: %s)"):format(tostring(state.layer),
-            (function() local t = {}; for _, f in ipairs(GameTrackers()) do t[#t + 1] = ("%s %s %s"):format(f:GetName() or "?",
-                tostring(select(2, pcall(f.GetFrameStrata, f))), tostring(select(2, pcall(f.GetFrameLevel, f)))) end
+            (function() local t = {}; for _, f in ipairs(GameTrackers()) do t[#t + 1] = ("%s %s %s alpha %s shown %s"):format(f:GetName() or "?",
+                tostring(select(2, pcall(f.GetFrameStrata, f))), tostring(select(2, pcall(f.GetFrameLevel, f))),
+                tostring(select(2, pcall(f.GetAlpha, f))), tostring(select(2, pcall(f.IsShown, f)))) end
                 return #t > 0 and table.concat(t, ", ") or "none" end)(),
             (_G.GameTooltip and _G.GameTooltip.SetQuestPartyProgress) and "group progress" or "quest link only", tostring(state.tip)))
         if _G.GetMouseFoci then

@@ -325,26 +325,27 @@ local function LogIndex(q)
     end
 end
 
--- the quest's text, read from the log: select it, read, put the old selection back
+-- the quest's text, read from the log by its place in the log. The log's selection is never changed:
+-- selecting a quest from an addon ran the game's own quest-log code under the addon's name, and the
+-- game's objective tracker picked that up ("Auras cannot be accessed when secret while tainted by
+-- SKQuests", seen on leaving a group). A client that ignores the index answers for whichever quest is
+-- selected in the log; that answer is not kept (the quest giver's window still keeps the story).
+local readByIndex            -- nil: not tried yet; false: this client ignores the index
 local function ReadStory(q)
     if InCombatLockdown and InCombatLockdown() then return nil end
     if not _G.GetQuestLogQuestText then return nil end
+    local i = LogIndex(q)
+    if not i then return nil end
+    local text, objectives = Ask(GetQuestLogQuestText, i)
+    if type(text) ~= "string" or text == "" then return nil end
     local Q = _G.C_QuestLog
-    local text, objectives
-    if Q and Q.SetSelectedQuest and Q.GetSelectedQuest then
-        local old = Ask(Q.GetSelectedQuest)
-        pcall(Q.SetSelectedQuest, q)
-        text, objectives = Ask(GetQuestLogQuestText)
-        if old then pcall(Q.SetSelectedQuest, old) end
-    elseif _G.SelectQuestLogEntry and _G.GetQuestLogSelection then
-        local i = LogIndex(q)
-        if not i then return nil end
-        local old = Ask(GetQuestLogSelection)
-        pcall(SelectQuestLogEntry, i)
-        text, objectives = Ask(GetQuestLogQuestText)
-        if old then pcall(SelectQuestLogEntry, old) end
+    local sel = Q and Q.GetSelectedQuest and Ask(Q.GetSelectedQuest)
+    if sel ~= q then
+        local selText = Ask(GetQuestLogQuestText)
+        if selText == text then readByIndex = false; return nil end
     end
-    if type(text) == "string" and text ~= "" then return { text, type(objectives) == "string" and objectives or nil } end
+    readByIndex = true
+    return { text, type(objectives) == "string" and objectives or nil }
 end
 
 -- at a quest giver: the quest's text is on screen, so keep it (taken or not), and the words on handing in
@@ -747,6 +748,9 @@ function J.Debug(print)
     end
     print("  QuestieDB objectives lines: " .. (have > 0 and "yes" or "none found"))
     print("  LibQuestDB (quest texts): " .. (LoreLib() and "found" or "not installed"))
+    print("  stories from the quest log: " .. (readByIndex == true and "read by log place (the log's selection untouched)"
+        or readByIndex == false and "this client ignores the log place: kept from quest givers only"
+        or "not tried yet"))
 end
 
 ----------------------------------------------------------------------

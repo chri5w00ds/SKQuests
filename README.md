@@ -67,6 +67,8 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.9.5: Map marks: a "Stops shown ahead" slider (1 to 10, default 5) sets how many of the tracked chain's next stops are marked; 1 shows only where to go now.
+0.9.4: Fixed a Lua taint error ("Auras cannot be accessed when secret while tainted by 'SKQuests'") from the game's objective tracker, seen on leaving a group. The journal no longer changes the quest log's selection to read a quest's story; it reads the story by the quest's place in the log. `/skq debug journal` shows whether this client supports that.
 0.9.3: Journal: a wide chain's flowchart opens zoomed out to fit (down to half size), its boxes never squeezed below a readable width; drag empty space in a pane to move its content up, down and sideways; a chart wider than the pane opens on your current step.
 0.9.2: Journal: shift + mouse wheel over a chain's flowchart zooms it (half to double size; the zoom is kept).
 0.9.1: Journal: drag the story strip's top edge (the gold grip) up or down to resize it; the height is kept.

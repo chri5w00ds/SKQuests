@@ -1316,7 +1316,7 @@ local function BuildPane()
         Paint()
     end, 20)
     pane.track:SetPoint("TOPRIGHT", -36, -26)
-    pane.track.tooltip = "Mark this chain's next five stops on the world map and the minimap, numbered by step. "
+    pane.track.tooltip = "Mark this chain's next stops on the world map and the minimap, numbered by step (how many: Map marks in /skq). "
         .. "Click again to stop. One chain at a time."
 
     pane.body = CreateFrame("Frame", nil, pane)

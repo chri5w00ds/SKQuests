@@ -2,7 +2,7 @@
   SKQuests - map marks
 
   Only the quest chain you track (the Track button on a chain's flowchart in
-  the journal): its next five stops on the world map and the minimap, each
+  the journal): its next stops (1 to 10, five by default) on the world map and the minimap, each
   with its step number, the next one pulsing. Everything else is left to the
   game's own quest markers.
     the bee with a book      the chain's first giver
@@ -29,6 +29,7 @@ ns.MARK_DEFAULTS = {
     size = 24,               -- on the world map
     miniSize = 15,           -- on the minimap
     smoke = 0.6,             -- how dark the smoke behind each mark
+    ahead = 5,               -- how many of the tracked chain's next stops are shown (1: only where to go now)
 }
 
 local KIND = {
@@ -186,7 +187,8 @@ local function Collect(map, world)
     return out
 end
 local function MakeStops()
-    stops = (ns.Journal and ns.Journal.Stops and ns.Journal.Stops()) or {}
+    local ahead = math.max(1, math.min(10, math.floor(tonumber(db and db.ahead) or 5)))
+    stops = (ns.Journal and ns.Journal.Stops and ns.Journal.Stops(ahead)) or {}
 end
 
 ----------------------------------------------------------------------
@@ -372,7 +374,8 @@ ns.Marks = {
         print(("map marks: %s; world map %s: %d marks; minimap: %d marks; minimap library %s"):format(state.why,
             tostring(state.map or "closed"), state.world, state.mini, HBDPins and "found" or "missing"))
         local c = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
-        print("  tracked chain: " .. (c and c.name or "none (Track one on a chain's flowchart in the journal)"))
+        print("  tracked chain: " .. (c and c.name or "none (Track one on a chain's flowchart in the journal)")
+            .. ("; stops shown ahead: %s"):format(tostring(db and db.ahead or 5)))
         for i, st in ipairs(stops) do
             print(("  %d. step %d %s %s on map %s at %.0f, %.0f"):format(i, st.step, st.kind, D.Name(st.quest),
                 tostring(st.map), (st.x or 0) * 100, (st.y or 0) * 100))

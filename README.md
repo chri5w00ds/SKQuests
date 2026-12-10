@@ -67,6 +67,9 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.9.12: Map marks: click a bee to point the map's arrow at its quest, as a click on the game's quest circle does (for quests in your log).
+0.9.11: Map marks: the bees now draw above the game's own quest circles on the world map, which covered them before.
+0.9.10: Settings: the tabs sit side by side in one row (two rows only once there are more than six), and the tab content starts a row higher.
 0.9.9: Tracker: the game's own quest tracker could come back into view when the world map opened; it is now kept see-through whatever makes it visible again. `/skq debug tracker` shows the game tracker's see-through level.
 0.9.8: Tracker: the chain bees were cut off by the scrolling list; they now sit on their own layer over the tracker, pinned to their cards (hidden while a card is scrolled out of view).
 0.9.7: Fixed: after a reload or login, the tracked chain (its map marks and the tracker's bees) only showed once the journal had been opened; the journal's chain list is now built in the background when a chain is tracked. `/skq debug tracker` shows the tracked chain and how many bees show.

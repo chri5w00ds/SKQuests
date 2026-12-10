@@ -10,10 +10,12 @@ local GOLD, EDGE = W.GOLD, W.EDGE
 local WIDTH, HEIGHT = 780, 592
 local TAB_TOP = -40          -- the first tab row
 local TAB_ROW = 26           -- the second row sits this much lower
-local PANEL_TOP = -102       -- where a tab's content starts
+local PANEL_TOP = -102       -- where a tab's content starts (two rows of tabs; one row: a row higher)
+local ONE_ROW = 6            -- up to this many tabs sit side by side in one row
+local TAB_W = 150            -- a tab's width in a single row
 local FOOTER = 44
 
-local frame
+local frame, box
 local LayoutTabs
 local tabButtons = {}
 local panels = {}            -- key -> panel frame
@@ -48,11 +50,10 @@ local function Select(key)
     if not panel then
         panel = CreateFrame("Frame", nil, frame)
         panel:SetFrameLevel(frame:GetFrameLevel() + 2)       -- above the content box
-        panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, PANEL_TOP)
-        panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, FOOTER)
         panel:Hide()
         W.Panel(panel)
         panels[tab.key] = panel
+        LayoutTabs()                                          -- placed under the tabs
         local ok, err = pcall(tab.Build, panel)
         if not ok then
             ns.Print("|cffff5555error building the " .. tab.title .. " tab:|r " .. tostring(err))
@@ -83,6 +84,28 @@ LayoutTabs = function()
         if TabShown(b.tab) then shown[#shown + 1] = b; b:Show() else b:Hide() end
     end
     local n = #shown
+    local oneRow = n <= ONE_ROW
+    -- the box and the open tab's controls start under the last row of tabs
+    local top = oneRow and (PANEL_TOP + TAB_ROW) or PANEL_TOP
+    if box then
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", 14, (oneRow and TAB_TOP or (TAB_TOP - TAB_ROW)) - 24)
+        box:SetPoint("BOTTOMRIGHT", -14, FOOTER - 2)
+    end
+    for _, p in pairs(panels) do
+        p:ClearAllPoints()
+        p:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, top)
+        p:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, FOOTER)
+    end
+    if oneRow then
+        -- side by side, left to right, each the same width
+        for i, b in ipairs(shown) do
+            b:SetWidth(TAB_W)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", frame, "TOPLEFT", LEFT + MARGIN + (i - 1) * (TAB_W + GAP), TAB_TOP)
+        end
+        return
+    end
     local first = math.ceil(n / 2)
     local room = (RIGHT - MARGIN) - (LEFT + MARGIN)
     local function Row(from, to, y)
@@ -146,13 +169,11 @@ local function Build()
     close:SetPoint("TOPRIGHT", -5, -5)
 
     -- the tabs stand on a bronze-edged box that holds the open tab's controls
-    local box = CreateFrame("Frame", nil, frame)
-    box:SetPoint("TOPLEFT", 14, TAB_TOP - TAB_ROW - 24)
-    box:SetPoint("BOTTOMRIGHT", -14, FOOTER - 2)
+    box = CreateFrame("Frame", nil, frame)
     box:SetFrameLevel(frame:GetFrameLevel() + 1)
     W.Skin(box, "inset")
 
-    -- the tabs, in two rows (laid out by LayoutTabs)
+    -- the tabs: side by side in one row, or two rows once there are many (laid out by LayoutTabs)
     for i, tab in ipairs(ns.tabs) do
         local b = W.Tab(frame, tab.title, function(self) Select(self.key) end)
         b.key = tab.key

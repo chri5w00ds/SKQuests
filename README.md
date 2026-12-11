@@ -67,6 +67,8 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.9.15: Journal: clicking a step that is in your log also makes it the active quest (the map's arrow points at it), as well as showing its story.
+0.9.14: Tracker: left-click anywhere on a quest's card makes it the active quest (the map's arrow points at it); right-click its title opens it in the quest log; shift-click still untracks it or links it in chat.
 0.9.13: Tracker: the card under the mouse is filled more solidly (your card opacity plus 35 points, at most 85%) as well as its text turning white.
 0.9.12: Map marks: click a bee to point the map's arrow at its quest, as a click on the game's quest circle does (for quests in your log).
 0.9.11: Map marks: the bees now draw above the game's own quest circles on the world map, which covered them before.

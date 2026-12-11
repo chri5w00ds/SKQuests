@@ -751,6 +751,9 @@ local function Node(i)
             GameTooltip:SetText(J.LevelText(self.quest), J.LevelColor(self.quest))
             local _, words = J.Status(self.quest)
             GameTooltip:AddLine(words, 1, 1, 1)
+            if ns.QuestData and ns.QuestData.InLog and ns.QuestData.InLog(self.quest) then
+                GameTooltip:AddLine("Click: make it your active quest", 0.6, 0.6, 0.6)
+            end
             GameTooltip:Show()
         end
     end)
@@ -758,7 +761,17 @@ local function Node(i)
         self:Paint(self.fill or BTN, self.edge or BRONZE)
         if _G.GameTooltip then GameTooltip:Hide() end
     end)
-    n:SetScript("OnClick", function(self) JW.Pick(self.quest) end)
+    n:SetScript("OnClick", function(self)
+        JW.Pick(self.quest)
+        -- a step in your log also becomes the active quest (the map's arrow points at it), as a
+        -- click on its card in the tracker does
+        local q = self.quest
+        local inLog = ns.QuestData and ns.QuestData.InLog and ns.QuestData.InLog(q)
+        if inLog and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
+            if ns.Touch then ns.Touch("journal: made a quest the active one") end
+            pcall(C_SuperTrack.SetSuperTrackedQuestID, q)
+        end
+    end)
     nodes[i] = n
     return n
 end

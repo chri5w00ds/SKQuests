@@ -504,20 +504,24 @@ local function Block(i)
     b.check = b:CreateTexture(nil, "OVERLAY")
     b.check:SetTexture(CHECK)
     b.check:Hide()
-    b.poi:SetScript("OnClick", function()
-        -- the map's arrow points at this quest
+    -- the active quest: the map's arrow points at it, and the tracker lights it
+    local function Activate()
         if b.questID and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
-            if ns.Touch then ns.Touch("quest tracker: map arrow set to a quest") end
+            if ns.Touch then ns.Touch("quest tracker: made a quest the active one") end
             pcall(C_SuperTrack.SetSuperTrackedQuestID, b.questID)
         end
-    end)
+    end
+    b.poi:SetScript("OnClick", Activate)
+    -- a click anywhere on the card (not only its circle or title) makes it the active quest
+    b:EnableMouse(true)
+    b:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then Activate() end end)
     b.titleBtn = CreateFrame("Button", nil, b)
     b.titleBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.title = b.titleBtn:CreateFontString(nil, "OVERLAY")
     b.title:SetFontObject(FontObj("ObjectiveTrackerLineFont", "GameFontNormal"))
     b.title:SetPoint("TOPLEFT")
     b.title:SetJustifyH("LEFT")
-    b.titleBtn:SetScript("OnClick", function()
+    b.titleBtn:SetScript("OnClick", function(_, button)
         if not b.questID then return end
         Q = _G.C_QuestLog
         if IsShiftKeyDown and IsShiftKeyDown() then
@@ -541,6 +545,8 @@ local function Block(i)
             Redraw()
             return
         end
+        -- left-click: the active quest (as anywhere on the card); right-click: open it in the quest log
+        if button ~= "RightButton" then Activate(); return end
         -- open it in the quest log. Not in a fight: opening the map from an addon there makes the
         -- game's quest markers on it blocked calls (SetPassThroughButtons); it opens once it's over.
         if InCombatLockdown and InCombatLockdown() then

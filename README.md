@@ -67,6 +67,7 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.9.13: Tracker: the card under the mouse is filled more solidly (your card opacity plus 35 points, at most 85%) as well as its text turning white.
 0.9.12: Map marks: click a bee to point the map's arrow at its quest, as a click on the game's quest circle does (for quests in your log).
 0.9.11: Map marks: the bees now draw above the game's own quest circles on the world map, which covered them before.
 0.9.10: Settings: the tabs sit side by side in one row (two rows only once there are more than six), and the tab content starts a row higher.

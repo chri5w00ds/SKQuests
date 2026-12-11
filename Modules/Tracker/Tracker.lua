@@ -387,9 +387,14 @@ local function RoundBox(f, sub, inset, c)
 end
 
 -- a card's background in the colour set (Tracker tab)
+-- the card's fill: your card colour, and under the mouse the same colour more solid (the chosen
+-- opacity plus 35 points, at most 85%), so the card you point at stands out from the map behind it
+local HOVER_LIFT, HOVER_MAX = 0.35, 0.85
 local function CardColor(b)
     local c = db and type(db.cardColor) == "table" and db.cardColor or CARD_FILL
-    for _, x in ipairs(b.cardFill) do x:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1) end
+    local a = c[4] or 1
+    if b.lit then a = math.max(a, math.min(a + HOVER_LIFT, HOVER_MAX)) end
+    for _, x in ipairs(b.cardFill) do x:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, a) end
 end
 
 -- a rounded outline, 1 px: quarter rings (Media\\Ring) at the corners, 1 px strips between
@@ -606,6 +611,7 @@ end
 local function Light(b, on)
     if (b.lit or false) == on then return end
     b.lit = on
+    CardColor(b)
     local c = b.titleRGB
     if on then b.title:SetTextColor(1, 1, 1) elseif c then b.title:SetTextColor(c[1], c[2], c[3]) end
     for _, l in ipairs(b.lines) do

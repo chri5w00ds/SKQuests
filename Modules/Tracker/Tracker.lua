@@ -186,6 +186,30 @@ local function InstanceName()
     return name
 end
 
+-- a quest for the dungeon you are in. The quest log files many dungeon quests under the zone they
+-- came from (The Stockade's under Stormwind, Westfall, Redridge...), so the quest data's own place for
+-- the quest counts too; and names are matched loosely ("The Stockade" and "Stormwind Stockade").
+local function Norm(s) return type(s) == "string" and s:lower():gsub("^the%s+", ""):gsub("[%p]", "") or nil end
+local function SamePlace(a, b)
+    a, b = Norm(a), Norm(b)
+    if not (a and b) or a == "" or b == "" then return false end
+    if a == b then return true end
+    if #a >= 5 and #b >= 5 and (a:find(b, 1, true) or b:find(a, 1, true)) then return true end
+    return false
+end
+local function HereInDungeon(q, inst, zone)
+    if SamePlace(q.header, inst) or (zone and SamePlace(q.header, zone)) then return true end
+    local D = ns.QuestData
+    if D and D.Field and D.ZoneName then
+        local ok, z = pcall(D.Field, "zoneOrSort", q.questID)
+        if ok and type(z) == "number" and z > 0 then
+            local name = D.ZoneName(z)
+            if SamePlace(name, inst) or (zone and SamePlace(name, zone)) then return true end
+        end
+    end
+    return false
+end
+
 -- the quests to show, in groups: { { name = region, quests = { ... } }, ... }
 local function Groups()
     local log = ReadLog()
@@ -206,8 +230,7 @@ local function Groups()
         state.view = "dungeon: " .. inst
         local zone = Ask(_G.GetRealZoneText)
         for _, q in ipairs(log) do
-            local here = q.header == inst or (zone and q.header == zone)
-            if here and not IsPvP(q) and (q.watched or db.dungeonAll) then Put(inst, q) end
+            if HereInDungeon(q, inst, zone) and not IsPvP(q) and (q.watched or db.dungeonAll) then Put(inst, q) end
         end
         if #groups == 0 then groups[1] = { name = inst, quests = {}, empty = "No quests for here." } end
         for _, g in ipairs(groups) do g.total = #g.quests end
@@ -251,10 +274,6 @@ local DONE = { 0.55, 0.55, 0.55 }
 -- the cards: inside padding, where the text starts (after the marker), the marker's size, the gap between cards
 local PAD, INDENT, POI = 4, 34, 22
 local CARD_PAD, CARD_GAP = 6, 6
--- a bee left of the card (outside it) on each quest of the chain tracked in the journal. The list
--- scrolls, and a scrolling list cuts off anything outside it, so the bees live on their own layer
--- over the panel (not in the list), each pinned to its card, hidden while its card is scrolled away
-local BEE = 16
 local CARD_EDGE = { 0.30, 0.26, 0.22, 0.70 }
 local CARD_FILL = { 0, 0, 0, 0.2 }             -- black at 20%: the ground showing through
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
@@ -330,7 +349,6 @@ fold.tex = fold:CreateTexture(nil, "ARTWORK"); fold.tex:SetAllPoints()
 fold.text = fold:CreateFontString(nil, "OVERLAY", "GameFontNormal"); fold.text:SetPoint("CENTER")
 
 -- the list, scrolling once taller than the panel may grow
-local PlaceBees               -- the chain's bees by their cards (below)
 local scroll = CreateFrame("ScrollFrame", nil, panel)
 scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
 scroll:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -2)
@@ -339,30 +357,13 @@ scroll:SetScript("OnMouseWheel", function(self, d)
     local range = self:GetVerticalScrollRange() or 0
     self:SetVerticalScroll(math.max(0, math.min(range, (self:GetVerticalScroll() or 0) - d * 40)))
     if PlaceItems then PlaceItems() end
-    if PlaceBees then PlaceBees() end
 end)
 local list = CreateFrame("Frame", nil, scroll)
-local beeLayer = CreateFrame("Frame", nil, panel)     -- the chain's bees: over the panel, never cut off
-beeLayer:SetAllPoints(panel)
 list:SetSize(1, 1)
 scroll:SetScrollChild(list)
 
 -- pools: region headers and quest blocks, reused from one redraw to the next
 local heads, blocks = {}, {}
-
--- the chain's bees: shown by their cards, while each card is in the visible part of the list
-PlaceBees = function()
-    beeLayer:SetFrameLevel((panel:GetFrameLevel() or 0) + 5)
-    local top, bottom = scroll:GetTop(), scroll:GetBottom()
-    for _, b in ipairs(blocks) do
-        local want = b.wantBee and b:IsShown() and panel:IsShown() or false
-        if want and top and bottom then
-            local pt, pb = b.poi:GetTop(), b.poi:GetBottom()
-            want = (pt and pb and pt <= top + 1 and pb >= bottom - 1) and true or false
-        end
-        if b.bee then b.bee:SetShown(want) end
-    end
-end
 local Redraw
 
 -- a rounded box of quarter circles and strips (Media\\Circle), inset px inside its frame, in one colour
@@ -387,14 +388,9 @@ local function RoundBox(f, sub, inset, c)
 end
 
 -- a card's background in the colour set (Tracker tab)
--- the card's fill: your card colour, and under the mouse the same colour more solid (the chosen
--- opacity plus 35 points, at most 85%), so the card you point at stands out from the map behind it
-local HOVER_LIFT, HOVER_MAX = 0.35, 0.85
 local function CardColor(b)
     local c = db and type(db.cardColor) == "table" and db.cardColor or CARD_FILL
-    local a = c[4] or 1
-    if b.lit then a = math.max(a, math.min(a + HOVER_LIFT, HOVER_MAX)) end
-    for _, x in ipairs(b.cardFill) do x:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, a) end
+    for _, x in ipairs(b.cardFill) do x:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1) end
 end
 
 -- a rounded outline, 1 px: quarter rings (Media\\Ring) at the corners, 1 px strips between
@@ -495,33 +491,24 @@ local function Block(i)
     b.poi = Marker(b)
     b.poi:SetSize(POI, POI)
     b.poi:SetPoint("TOPLEFT", CARD_PAD, -CARD_PAD)
-    b.bee = beeLayer:CreateTexture(nil, "ARTWORK")
-    b.bee:SetTexture(ns.MEDIA .. "MarkGiver")
-    b.bee:SetSize(BEE, BEE)
-    b.bee:SetPoint("RIGHT", b.poi, "LEFT", -(CARD_PAD + 3), 0)
-    b.bee:Hide()
     -- the green tick before a done line ("Ready for turn-in")
     b.check = b:CreateTexture(nil, "OVERLAY")
     b.check:SetTexture(CHECK)
     b.check:Hide()
-    -- the active quest: the map's arrow points at it, and the tracker lights it
-    local function Activate()
+    b.poi:SetScript("OnClick", function()
+        -- the map's arrow points at this quest
         if b.questID and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
-            if ns.Touch then ns.Touch("quest tracker: made a quest the active one") end
+            if ns.Touch then ns.Touch("quest tracker: map arrow set to a quest") end
             pcall(C_SuperTrack.SetSuperTrackedQuestID, b.questID)
         end
-    end
-    b.poi:SetScript("OnClick", Activate)
-    -- a click anywhere on the card (not only its circle or title) makes it the active quest
-    b:EnableMouse(true)
-    b:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then Activate() end end)
+    end)
     b.titleBtn = CreateFrame("Button", nil, b)
     b.titleBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.title = b.titleBtn:CreateFontString(nil, "OVERLAY")
     b.title:SetFontObject(FontObj("ObjectiveTrackerLineFont", "GameFontNormal"))
     b.title:SetPoint("TOPLEFT")
     b.title:SetJustifyH("LEFT")
-    b.titleBtn:SetScript("OnClick", function(_, button)
+    b.titleBtn:SetScript("OnClick", function()
         if not b.questID then return end
         Q = _G.C_QuestLog
         if IsShiftKeyDown and IsShiftKeyDown() then
@@ -545,8 +532,6 @@ local function Block(i)
             Redraw()
             return
         end
-        -- left-click: the active quest (as anywhere on the card); right-click: open it in the quest log
-        if button ~= "RightButton" then Activate(); return end
         -- open it in the quest log. Not in a fight: opening the map from an addon there makes the
         -- game's quest markers on it blocked calls (SetPassThroughButtons); it opens once it's over.
         if InCombatLockdown and InCombatLockdown() then
@@ -617,7 +602,6 @@ end
 local function Light(b, on)
     if (b.lit or false) == on then return end
     b.lit = on
-    CardColor(b)
     local c = b.titleRGB
     if on then b.title:SetTextColor(1, 1, 1) elseif c then b.title:SetTextColor(c[1], c[2], c[3]) end
     for _, l in ipairs(b.lines) do
@@ -811,10 +795,6 @@ Redraw = function()
     local y, nh, nb, quests = 0, 0, 0, 0
     superTracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and Ask(C_SuperTrack.GetSuperTrackedQuestID) or nil
     local groups = db.minimized and {} or Groups()
-    -- the quests of the chain tracked in the journal: a bee by each
-    local chain = {}
-    local tc = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
-    for _, q in ipairs(tc and tc.steps or {}) do chain[q] = true end
     local inner = w - 2 * PAD
     for _, g in ipairs(groups) do
         nh = nh + 1
@@ -831,7 +811,7 @@ Redraw = function()
             nb = nb + 1
             local b = Block(nb)
             b.questID, b.index = nil, nil
-            b.poi:Hide(); b.wantBee = nil; b.check:Hide(); if b.spoken then b.spoken:Hide() end
+            b.poi:Hide(); b.check:Hide(); if b.spoken then b.spoken:Hide() end
             b.timer:Hide(); b.expires = nil
             b.titleBtn:ClearAllPoints(); b.titleBtn:SetPoint("TOPLEFT", CARD_PAD + 2, -CARD_PAD); b.titleBtn:SetSize(inner - 2 * CARD_PAD, fs + 4)
             b.title:SetText(g.empty); b.title:SetTextColor(DONE[1], DONE[2], DONE[3]); Size(b.title, fs)
@@ -854,7 +834,6 @@ Redraw = function()
             -- marker: three dots in progress, a question mark once done, as the game's; the quest the map
             -- arrow points at is lit yellow, with a glow round it and a wider rim (told apart by shape too)
             b.poi:Show()
-            b.wantBee = chain[q.questID] == true
             local arrow = superTracked ~= nil and superTracked == q.questID
             local look = (arrow and not q.complete) and LOOK.arrow or (q.complete and LOOK.done or LOOK.progress)
             local m = b.poi
@@ -949,7 +928,6 @@ Redraw = function()
     if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
     state.quests, state.regions = quests, nh
     PlaceItems()                                      -- the item buttons follow (out of combat)
-    PlaceBees()
 end
 
 ----------------------------------------------------------------------
@@ -964,9 +942,6 @@ end
 local wantHidden = false
 local hiddenByUs = {}         -- [frame] = true: we hid it (so we show it again when ours goes off)
 local hookedShow = {}
-local hookedAlpha = {}
-local clearing = false     -- (our own SetAlpha(0) inside the hook below: not answered again)
-local watched = {}           -- the game's trackers, kept see-through every frame while ours is on
 local pendingBlizzard
 
 local function GameTrackers()
@@ -1053,24 +1028,11 @@ local function SetGameTracker(hide)
     if not wantHidden and next(unclicked) then
         if Fighting() then pendingBlizzard = true else Reclick() end
     end
-    watched = GameTrackers()
-    for _, f in ipairs(watched) do
+    for _, f in ipairs(GameTrackers()) do
         if not hookedShow[f] then
             hookedShow[f] = true
             -- whenever the game shows it again while ours is on: straight back out of sight
             f:HookScript("OnShow", function(self) if wantHidden then Apply(self) end end)
-        end
-        -- the game sets it visible again without showing it anew (seen when the world map opens):
-        -- straight back to see-through. A secure hook: it runs after the game's own call and leaves
-        -- the game's code untouched. Fading it in by animation calls no SetAlpha: the per-frame
-        -- check in the driver covers that.
-        if not hookedAlpha[f] and hooksecurefunc then
-            hookedAlpha[f] = true
-            pcall(hooksecurefunc, f, "SetAlpha", function(self, a)
-                if wantHidden and not clearing and type(a) == "number" and a > 0 then
-                    clearing = true; pcall(self.SetAlpha, self, 0); clearing = false
-                end
-            end)
         end
         Apply(f)
     end
@@ -1244,13 +1206,6 @@ local pending = false
 -- the items' range colour, a few times a second while any item button shows
 local rangeAcc, mouseAcc, timerAcc = 0, 0, 0
 driver:SetScript("OnUpdate", function(_, elapsed)
-    -- the game's tracker kept see-through while ours is on, whatever made it visible again
-    if wantHidden then
-        for _, f in ipairs(watched) do
-            local a = f:GetAlpha()
-            if type(a) == "number" and a > 0 then clearing = true; pcall(f.SetAlpha, f, 0); clearing = false end
-        end
-    end
     -- the pointer over the tracker: the quest under it lit in white (each card has its own background)
     if panel:IsShown() then
         local over = panel:IsMouseOver(4, -4, -4, 4) and true or false
@@ -1338,9 +1293,8 @@ ns.QuestTracker = {
     Debug = function(print)
         print(("quest tracker: %s; view %s; %d quests in %d groups; %s"):format(state.why, state.view, state.quests, state.regions, state.blizzard))
         print(("  layers: %s; the game's: %s; hover tooltip: %s (last: %s)"):format(tostring(state.layer),
-            (function() local t = {}; for _, f in ipairs(GameTrackers()) do t[#t + 1] = ("%s %s %s alpha %s shown %s"):format(f:GetName() or "?",
-                tostring(select(2, pcall(f.GetFrameStrata, f))), tostring(select(2, pcall(f.GetFrameLevel, f))),
-                tostring(select(2, pcall(f.GetAlpha, f))), tostring(select(2, pcall(f.IsShown, f)))) end
+            (function() local t = {}; for _, f in ipairs(GameTrackers()) do t[#t + 1] = ("%s %s %s"):format(f:GetName() or "?",
+                tostring(select(2, pcall(f.GetFrameStrata, f))), tostring(select(2, pcall(f.GetFrameLevel, f)))) end
                 return #t > 0 and table.concat(t, ", ") or "none" end)(),
             (_G.GameTooltip and _G.GameTooltip.SetQuestPartyProgress) and "group progress" or "quest link only", tostring(state.tip)))
         if _G.GetMouseFoci then
@@ -1352,21 +1306,6 @@ ns.QuestTracker = {
             print("  under the mouse: " .. (#t > 0 and table.concat(t, ", ") or "nothing"))
         end
         local spokenThere = type(_G.Spoken) == "table" and type(_G.VoiceOver) == "table" and _G.VoiceOver.QuestOverlayUI ~= nil
-        do
-            local tc = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
-            local bees = 0
-            local where = ""
-            for _, b in ipairs(blocks) do
-                if b:IsShown() and b.bee and b.bee:IsShown() then
-                    bees = bees + 1
-                    where = where .. (" [bee at %s, %s, visible %s; card left %s]"):format(tostring(b.bee:GetLeft() and math.floor(b.bee:GetLeft())),
-                        tostring(b.bee:GetTop() and math.floor(b.bee:GetTop())), tostring(b.bee:IsVisible()), tostring(b:GetLeft() and math.floor(b:GetLeft())))
-                end
-            end
-            local jdb = ns.Journal and ns.Journal.Settings and ns.Journal.Settings()
-            print(("  tracked chain: %s; bees shown: %d"):format(tc and (tc.name .. " (" .. #tc.steps .. " steps)")
-                or (jdb and jdb.tracked and "one is saved, the journal's chain list is not built yet" or "none"), bees) .. where)
-        end
         print(("  Spoken: %s; markers: %s; item buttons: %s%s"):format(spokenThere and "found" or "not found",
             "own", itemsWork and "ok" or "this client has no secure button",
             itemsPending and " (waiting for the fight to end)" or ""))

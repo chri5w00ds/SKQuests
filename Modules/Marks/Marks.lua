@@ -2,7 +2,7 @@
   SKQuests - map marks
 
   Only the quest chain you track (the Track button on a chain's flowchart in
-  the journal): its next five stops on the world map and the minimap, each
+  the journal): its next stops (1 to 10, five by default) on the world map and the minimap, each
   with its step number, the next one pulsing. Everything else is left to the
   game's own quest markers.
     the bee with a book      the chain's first giver
@@ -29,6 +29,7 @@ ns.MARK_DEFAULTS = {
     size = 24,               -- on the world map
     miniSize = 15,           -- on the minimap
     smoke = 0.6,             -- how dark the smoke behind each mark
+    ahead = 5,               -- how many of the tracked chain's next stops are shown (1: only where to go now)
 }
 
 local KIND = {
@@ -57,6 +58,28 @@ local function QuestLine(qid)
     return ("[%s] %s"):format(lv > 0 and lv or "?", D.Name(qid)), r, g, b
 end
 
+-- the first of a mark's quests that is in your log (a pick-up's quest is not yet): the one a click selects
+local function LogQuest(e)
+    local Q = _G.C_QuestLog
+    if not (e and Q and Q.GetLogIndexForQuestID) then return nil end
+    for _, qid in ipairs(e.quests or {}) do
+        local ok, i = pcall(Q.GetLogIndexForQuestID, qid)
+        if ok and type(i) == "number" and i > 0 then return qid end
+    end
+end
+
+-- a click on a bee does what a click on the game's quest circle does: that quest becomes the one the
+-- map's arrow points at (and the tracker lights it). Only the game's own call is made - the quest log
+-- is not opened from here, as opening it from an addon is what leaves the game's tracker tainted.
+local function OnClick(self)
+    local q = LogQuest(self.entry)
+    if not q then return end
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
+        if ns.Touch then ns.Touch("map marks: map arrow set to a quest") end
+        pcall(C_SuperTrack.SetSuperTrackedQuestID, q)
+    end
+end
+
 local function OnEnter(self)
     local e = self.entry
     if not (e and _G.GameTooltip) then return end
@@ -81,6 +104,7 @@ local function OnEnter(self)
         local text, r, g, b = QuestLine(qid)
         GameTooltip:AddLine("  " .. text, r, g, b)
     end
+    if LogQuest(e) then GameTooltip:AddLine("Click: point the map's arrow at this quest", 0.6, 0.6, 0.6) end
     GameTooltip:Show()
 end
 local function OnLeave() if _G.GameTooltip then GameTooltip:Hide() end end
@@ -107,6 +131,8 @@ local function NewMark()
     m.num:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "")
     m.num:SetPoint("CENTER", m.badgeEdge, "CENTER", 0, 0)
     m.num:SetTextColor(1, 0.82, 0)
+    m:RegisterForClicks("LeftButtonUp")
+    m:SetScript("OnClick", OnClick)
     m:SetScript("OnEnter", OnEnter)
     m:SetScript("OnLeave", OnLeave)
     m:Hide()
@@ -186,7 +212,8 @@ local function Collect(map, world)
     return out
 end
 local function MakeStops()
-    stops = (ns.Journal and ns.Journal.Stops and ns.Journal.Stops()) or {}
+    local ahead = math.max(1, math.min(10, math.floor(tonumber(db and db.ahead) or 5)))
+    stops = (ns.Journal and ns.Journal.Stops and ns.Journal.Stops(ahead)) or {}
 end
 
 ----------------------------------------------------------------------
@@ -214,13 +241,22 @@ local function CanvasScale()
     end
     return 1
 end
+-- our layer sits above everything the game draws on the map: its quest circles ("?" and "!") are
+-- pins too, and with a lower layer they covered our bees. Set again on each draw, as the map's own
+-- pins can be lifted while it is open. Frame levels stop at 10000: ours tops out at 9940.
+local function Lift()
+    local canvas = layer and layer:GetParent()
+    local base = canvas and canvas:GetFrameLevel() or 0
+    local want = math.min(math.max(base + 100, 9000), 9900)
+    if layer:GetFrameLevel() ~= want then layer:SetFrameLevel(want) end
+end
 local function Layer()
-    if layer then return layer end
+    if layer then Lift(); return layer end
     local canvas = Canvas()
     if not canvas then return nil end
     layer = CreateFrame("Frame", nil, canvas)
     layer:SetAllPoints(canvas)
-    layer:SetFrameLevel(math.min((canvas:GetFrameLevel() or 0) + 2000, 9000))
+    Lift()
     return layer
 end
 local function Measure()
@@ -339,7 +375,16 @@ ev:SetScript("OnEvent", function(_, event)
         db = root.marks
         -- index every quest giver in the background, then draw
         if D.Connected() then
-            D.Build(function() state.why = "ready"; Refresh() end)
+            D.Build(function()
+                state.why = "ready"
+                -- a chain tracked from an earlier session: the journal's chain index is built now, in
+                -- the background (not only when the journal opens), so the marks and the tracker's
+                -- bees know the chain; once built it refreshes both
+                local J = ns.Journal
+                local jdb = J and J.Settings and J.Settings()
+                if jdb and jdb.tracked and J.BuildIndex then J.BuildIndex() end
+                Refresh()
+            end)
             state.why = "indexing"
         else
             state.why = D.Why()
@@ -372,7 +417,8 @@ ns.Marks = {
         print(("map marks: %s; world map %s: %d marks; minimap: %d marks; minimap library %s"):format(state.why,
             tostring(state.map or "closed"), state.world, state.mini, HBDPins and "found" or "missing"))
         local c = ns.Journal and ns.Journal.Tracked and ns.Journal.Tracked()
-        print("  tracked chain: " .. (c and c.name or "none (Track one on a chain's flowchart in the journal)"))
+        print("  tracked chain: " .. (c and c.name or "none (Track one on a chain's flowchart in the journal)")
+            .. ("; stops shown ahead: %s"):format(tostring(db and db.ahead or 5)))
         for i, st in ipairs(stops) do
             print(("  %d. step %d %s %s on map %s at %.0f, %.0f"):format(i, st.step, st.kind, D.Name(st.quest),
                 tostring(st.map), (st.x or 0) * 100, (st.y or 0) * 100))

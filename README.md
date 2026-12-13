@@ -67,8 +67,18 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
-0.9.4: Tracker in a dungeon: its quests show even when the quest log files them under the zone they came from (The Stockade's under Stormwind, Westfall, Redridge...), going by the quest data's own place for each quest; dungeon names are matched loosely ("The Stockade" and "Stormwind Stockade").
-
+0.9.15: Journal: clicking a step that is in your log also makes it the active quest (the map's arrow points at it), as well as showing its story.
+0.9.14: Tracker: left-click anywhere on a quest's card makes it the active quest (the map's arrow points at it); right-click its title opens it in the quest log; shift-click still untracks it or links it in chat.
+0.9.13: Tracker: the card under the mouse is filled more solidly (your card opacity plus 35 points, at most 85%) as well as its text turning white.
+0.9.12: Map marks: click a bee to point the map's arrow at its quest, as a click on the game's quest circle does (for quests in your log).
+0.9.11: Map marks: the bees now draw above the game's own quest circles on the world map, which covered them before.
+0.9.10: Settings: the tabs sit side by side in one row (two rows only once there are more than six), and the tab content starts a row higher.
+0.9.9: Tracker: the game's own quest tracker could come back into view when the world map opened; it is now kept see-through whatever makes it visible again. `/skq debug tracker` shows the game tracker's see-through level.
+0.9.8: Tracker: the chain bees were cut off by the scrolling list; they now sit on their own layer over the tracker, pinned to their cards (hidden while a card is scrolled out of view).
+0.9.7: Fixed: after a reload or login, the tracked chain (its map marks and the tracker's bees) only showed once the journal had been opened; the journal's chain list is now built in the background when a chain is tracked. `/skq debug tracker` shows the tracked chain and how many bees show.
+0.9.6: Tracker: a bee just left of the card marks each quest in the chain you track in the journal.
+0.9.5: Map marks: a "Stops shown ahead" slider (1 to 10, default 5) sets how many of the tracked chain's next stops are marked; 1 shows only where to go now.
+0.9.4: Fixed a Lua taint error ("Auras cannot be accessed when secret while tainted by 'SKQuests'") from the game's objective tracker, seen on leaving a group. The journal no longer changes the quest log's selection to read a quest's story; it reads the story by the quest's place in the log. `/skq debug journal` shows whether this client supports that.
 0.9.3: Journal: a wide chain's flowchart opens zoomed out to fit (down to half size), its boxes never squeezed below a readable width; drag empty space in a pane to move its content up, down and sideways; a chart wider than the pane opens on your current step.
 0.9.2: Journal: shift + mouse wheel over a chain's flowchart zooms it (half to double size; the zoom is kept).
 0.9.1: Journal: drag the story strip's top edge (the gold grip) up or down to resize it; the height is kept.

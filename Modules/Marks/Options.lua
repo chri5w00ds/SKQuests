@@ -11,8 +11,8 @@ local function Build(panel)
     local L, R2, CW = 24, 400, 330
 
     W.Header(panel, "Map marks", L, -8, 680)
-    W.Note(panel, "Only the quest chain you track (the Track button on a chain in the journal): its next five stops "
-        .. "on the world map and the minimap, each with its step number, the next one pulsing. Everything else is "
+    W.Note(panel, "Only the quest chain you track (the Track button on a chain in the journal): its next stops "
+        .. "(as many as you choose below) on the world map and the minimap, each with its step number, the next one pulsing. Everything else is "
         .. "left to the game's own quest markers.", L, -32, 700)
     local status = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     status:SetPoint("TOPLEFT", panel, "TOPLEFT", L, -66)
@@ -51,6 +51,11 @@ local function Build(panel)
         function() return M().smoke or 0.6 end,
         function(v) M().smoke = v; R() end, W.percent, CW), L, -264).tooltip =
         "The soft dark patch behind each mark, so it reads on any map. 0% leaves none."
+    panel:Add(W.Slider(panel, "Stops shown ahead", 1, 10, 1,
+        function() return M().ahead or 5 end,
+        function(v) M().ahead = v; R() end, nil, CW), R2, -264).tooltip =
+        "How many of the tracked chain's next stops are marked. 1 shows only where to go now; "
+        .. "a stop is a pick-up, a step's targets or a hand-in."
 
     panel:Add(W.Button(panel, "Debug to chat", 120, function()
         ns.Report("debug marks", function(out) ns.Marks.Debug(out) end)

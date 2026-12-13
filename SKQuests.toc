@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: SKQuests
-## Notes: A quest tracker on dark cards, a journal of every quest chain on a map of both continents with a diary of what you have done, and the tracked chain's next stops on the map and minimap (needs QuestieDB). /skq for settings.
+## Notes: A quest tracker on dark cards, with timers, group progress on hover and quest item buttons. Map and minimap marks for quest givers, hand-ins and objectives (needs QuestieDB). A journal of every quest chain, with a diary of what you have done. A numbered route is on the way. /skq for settings.
 ## Author: Scotskoogen-Chris
-## Version: 0.9.4
+## Version: 0.9.15
 ## IconTexture: Interface\AddOns\SKQuests\Media\Logo
 ## OptionalDeps: QuestieDB, QuestDB
 ## SavedVariables: SKQuestsDB

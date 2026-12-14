@@ -67,6 +67,7 @@ GPLv3 (LICENSE.txt). The tracker comes from SKTools' own.
 
 ## Changes
 
+0.9.16: Tracker in a dungeon: its quests show even when the quest log files them under the zone they came from (The Stockade's under Stormwind, Westfall, Redridge...), going by the quest data's own place for each quest; dungeon names are matched loosely ("The Stockade" and "Stormwind Stockade").
 0.9.15: Journal: clicking a step that is in your log also makes it the active quest (the map's arrow points at it), as well as showing its story.
 0.9.14: Tracker: left-click anywhere on a quest's card makes it the active quest (the map's arrow points at it); right-click its title opens it in the quest log; shift-click still untracks it or links it in chat.
 0.9.13: Tracker: the card under the mouse is filled more solidly (your card opacity plus 35 points, at most 85%) as well as its text turning white.

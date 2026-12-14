@@ -186,6 +186,30 @@ local function InstanceName()
     return name
 end
 
+-- a quest for the dungeon you are in. The quest log files many dungeon quests under the zone they
+-- came from (The Stockade's under Stormwind, Westfall, Redridge...), so the quest data's own place for
+-- the quest counts too; and names are matched loosely ("The Stockade" and "Stormwind Stockade").
+local function Norm(s) return type(s) == "string" and s:lower():gsub("^the%s+", ""):gsub("[%p]", "") or nil end
+local function SamePlace(a, b)
+    a, b = Norm(a), Norm(b)
+    if not (a and b) or a == "" or b == "" then return false end
+    if a == b then return true end
+    if #a >= 5 and #b >= 5 and (a:find(b, 1, true) or b:find(a, 1, true)) then return true end
+    return false
+end
+local function HereInDungeon(q, inst, zone)
+    if SamePlace(q.header, inst) or (zone and SamePlace(q.header, zone)) then return true end
+    local D = ns.QuestData
+    if D and D.Field and D.ZoneName then
+        local ok, z = pcall(D.Field, "zoneOrSort", q.questID)
+        if ok and type(z) == "number" and z > 0 then
+            local name = D.ZoneName(z)
+            if SamePlace(name, inst) or (zone and SamePlace(name, zone)) then return true end
+        end
+    end
+    return false
+end
+
 -- the quests to show, in groups: { { name = region, quests = { ... } }, ... }
 local function Groups()
     local log = ReadLog()
@@ -206,8 +230,7 @@ local function Groups()
         state.view = "dungeon: " .. inst
         local zone = Ask(_G.GetRealZoneText)
         for _, q in ipairs(log) do
-            local here = q.header == inst or (zone and q.header == zone)
-            if here and not IsPvP(q) and (q.watched or db.dungeonAll) then Put(inst, q) end
+            if HereInDungeon(q, inst, zone) and not IsPvP(q) and (q.watched or db.dungeonAll) then Put(inst, q) end
         end
         if #groups == 0 then groups[1] = { name = inst, quests = {}, empty = "No quests for here." } end
         for _, g in ipairs(groups) do g.total = #g.quests end

@@ -534,10 +534,28 @@ local function Block(i)
             pcall(C_SuperTrack.SetSuperTrackedQuestID, b.questID)
         end
     end
-    b.poi:SetScript("OnClick", Activate)
-    -- a click anywhere on the card (not only its circle or title) makes it the active quest
+    b.poi:SetScript("OnClick", Activate)                -- the circle: the active quest
+    -- the quest log, opened on this quest. Not in a fight: opening the map from an addon there makes
+    -- the game's quest markers on it blocked calls (SetPassThroughButtons); it opens once it's over.
+    local function OpenLog()
+        if not b.questID then return end
+        if InCombatLockdown and InCombatLockdown() then
+            openAfterFight = b.questID
+            ns.Print("the quest log opens when the fight is over.")
+            return
+        end
+        if ns.Touch then ns.Touch("quest tracker: opened the quest log") end
+        if _G.QuestMapFrame_OpenToQuestDetails then
+            pcall(QuestMapFrame_OpenToQuestDetails, b.questID)
+        elseif _G.QuestLogFrame and b.index then
+            pcall(ShowUIPanel, QuestLogFrame)
+            if _G.QuestLog_SetSelection then pcall(QuestLog_SetSelection, b.index) end
+            if _G.QuestLog_Update then pcall(QuestLog_Update) end
+        end
+    end
+    -- a click anywhere else on the card (its text included) opens the quest log
     b:EnableMouse(true)
-    b:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then Activate() end end)
+    b:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then OpenLog() end end)
     b.titleBtn = CreateFrame("Button", nil, b)
     b.titleBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.title = b.titleBtn:CreateFontString(nil, "OVERLAY")
@@ -568,23 +586,8 @@ local function Block(i)
             Redraw()
             return
         end
-        -- left-click: the active quest (as anywhere on the card); right-click: open it in the quest log
-        if button ~= "RightButton" then Activate(); return end
-        -- open it in the quest log. Not in a fight: opening the map from an addon there makes the
-        -- game's quest markers on it blocked calls (SetPassThroughButtons); it opens once it's over.
-        if InCombatLockdown and InCombatLockdown() then
-            openAfterFight = b.questID
-            ns.Print("the quest log opens when the fight is over.")
-            return
-        end
-        if ns.Touch then ns.Touch("quest tracker: opened the quest log") end
-        if _G.QuestMapFrame_OpenToQuestDetails then
-            pcall(QuestMapFrame_OpenToQuestDetails, b.questID)
-        elseif _G.QuestLogFrame and b.index then
-            pcall(ShowUIPanel, QuestLogFrame)
-            if _G.QuestLog_SetSelection then pcall(QuestLog_SetSelection, b.index) end
-            if _G.QuestLog_Update then pcall(QuestLog_Update) end
-        end
+        -- otherwise (left or right click): the quest log, as anywhere on the card
+        OpenLog()
     end)
     -- hovering a quest in a group: the game's own tooltip of everyone's progress on it, as its
     -- tracker shows (GameTooltip:SetQuestPartyProgress; groupmates need no addon). The whole quest
